@@ -1207,7 +1207,7 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
         </div>}
         <p className="command-disclaimer">The local command preview is rule-based and supports up to 8 ordered steps in one request. Separate steps with “then”, semicolons, or “and” before another editing action. Every step is previewed together and the full request is rejected if any step fails. The AI Director can also prepare a separate starter sequence. Configure FLEXY_AI_API_KEY on the backend for model-generated suggestions. No edit is applied until you approve it.</p>
       </section>
-      <VisualMediaInspector assets={assets} projectId={projectId}
+      <VisualMediaInspector assets={assets} projectId={projectId} storyBeats={directorPlan?.story_structure?.beats ?? []}
         onCreateEditPlan={(instruction) => { setCommandText(instruction); void runCommand(instruction); }}
         onAddShotToTimeline={(asset, sourceStart) => {
           const available = asset.duration === null ? 3 : Math.max(0, asset.duration - sourceStart);
