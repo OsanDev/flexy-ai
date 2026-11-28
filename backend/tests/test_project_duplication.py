@@ -16,6 +16,10 @@ def duplicate_env(tmp_path, monkeypatch):
     response = client.post("/api/auth/register", headers={"origin": "http://localhost:5173"},
         json={"email": "duplicate_env@example.test", "password": "correct-horse-battery-77"})
     assert response.status_code == 201, response.text
+    with storage.connect() as db:
+        db.execute("UPDATE users SET email_verified_at=CURRENT_TIMESTAMP WHERE email=?", ("duplicate_env@example.test",))
+        db.commit()
+    assert client.post("/api/auth/login", headers={"origin": "http://localhost:5173"}, json={"email": "duplicate_env@example.test", "password": "correct-horse-battery-77"}).status_code == 200
     return client
 
 
