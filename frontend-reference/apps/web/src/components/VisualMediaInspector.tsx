@@ -35,7 +35,8 @@ export function VisualMediaInspector({ assets, projectId, storyBeats = [], onCre
   const [visualWeight, setVisualWeight] = useState(25);
   const [storySequenceOrder, setStorySequenceOrder] = useState<string[]>([]);
   const [storySequenceDurations, setStorySequenceDurations] = useState<Record<string, number>>({});
-  const [removedStoryBeats, setRemovedStoryBeats] = useState<string[]>([]);\n  const [storySequenceTransitions, setStorySequenceTransitions] = useState<Record<string, "none" | "fade">>({});
+  const [removedStoryBeats, setRemovedStoryBeats] = useState<string[]>([]);
+  const [storySequenceTransitions, setStorySequenceTransitions] = useState<Record<string, "none" | "fade">>({});
   const storyboardUrls = useRef<string[]>([]);
 
   useEffect(() => () => {
