@@ -40,6 +40,10 @@ def test_login_rejects_wrong_password_and_accepts_correct_password(tmp_path, mon
     credentials = {"email": "editor@example.com", "password": "a-long-secure-password"}
     created = client.post("/api/auth/register", json=credentials, headers=_origin())
     assert created.status_code == 201
+    with storage.connect() as db:
+        db.execute("UPDATE users SET email_verified_at=CURRENT_TIMESTAMP WHERE email=?", (credentials["email"],))
+        db.commit()
+    assert client.post("/api/auth/login", json=credentials, headers=_origin()).status_code == 200
 
     client.post("/api/auth/logout", headers={**_origin(), "x-csrf-token": client.cookies["flexy_csrf"]})
     rejected = client.post(
@@ -78,6 +82,10 @@ def test_logout_requires_csrf_and_revokes_session(tmp_path, monkeypatch):
     client = _client(tmp_path, monkeypatch)
     credentials = {"email": "editor@example.com", "password": "a-long-secure-password"}
     assert client.post("/api/auth/register", json=credentials, headers=_origin()).status_code == 201
+    with storage.connect() as db:
+        db.execute("UPDATE users SET email_verified_at=CURRENT_TIMESTAMP WHERE email=?", (credentials["email"],))
+        db.commit()
+    assert client.post("/api/auth/login", json=credentials, headers=_origin()).status_code == 200
 
     denied = client.post("/api/auth/logout", headers=_origin())
     assert denied.status_code == 403
