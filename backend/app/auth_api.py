@@ -22,6 +22,7 @@ _logger = logging.getLogger(__name__)
 class Credentials(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=12, max_length=1024)
+    referral_code: str | None = Field(default=None, min_length=8, max_length=16)
 
 
 class PasswordResetRequest(BaseModel):
@@ -191,6 +192,8 @@ def register(payload: Credentials, request: Request, response: Response):
     db = storage.connect()
     try:
         user = create_user(db, payload.email, payload.password)
+        from .referrals import attach_referral
+        attach_referral(db, user.id, payload.referral_code)
         verification_token = _create_verification_token(db, user.id)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
@@ -365,6 +368,8 @@ def confirm_email_verification(payload: EmailVerificationConfirm, request: Reque
             (now, row["user_id"]),
         )
         db.commit()
+        from .referrals import qualify_referral
+        qualify_referral(db, row["user_id"])
     finally:
         db.close()
     return {"email_verified": True, "message": "Email address verified."}
