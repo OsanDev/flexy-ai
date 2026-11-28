@@ -18,7 +18,12 @@ def register(client, email):
     response = client.post("/api/auth/register", headers={"origin": ORIGIN},
                            json={"email": email, "password": "correct-horse-battery-77"})
     assert response.status_code == 201, response.text
-    return response.json()["id"]
+    user_id = response.json()["id"]
+    with storage.connect() as db:
+        db.execute("UPDATE users SET email_verified_at=CURRENT_TIMESTAMP WHERE id=?", (user_id,))
+        db.commit()
+    assert client.post("/api/auth/login", headers={"origin": ORIGIN}, json={"email": email, "password": "correct-horse-battery-77"}).status_code == 200
+    return user_id
 
 def save(client, project_id, name, payload, expected):
     response = client.post("/api/projects", json={"name": name,
