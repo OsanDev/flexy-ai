@@ -36,10 +36,9 @@ def test_successful_login_clears_failed_attempt_counter(tmp_path, monkeypatch):
     client = _client(tmp_path, monkeypatch)
     credentials = {"email": "editor@example.com", "password": "a-long-secure-password"}
     assert client.post("/api/auth/register", json=credentials, headers=_headers()).status_code == 201
-    assert client.post(
-        "/api/auth/logout",
-        headers={**_headers(), "x-csrf-token": client.cookies["flexy_csrf"]},
-    ).status_code == 200
+    with storage.connect() as db:
+        db.execute("UPDATE users SET email_verified_at=CURRENT_TIMESTAMP WHERE email=?", (credentials["email"],))
+        db.commit()
 
     wrong = {**credentials, "password": "incorrect-password"}
     for _ in range(4):
