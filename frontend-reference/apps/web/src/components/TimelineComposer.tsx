@@ -1220,6 +1220,27 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
           setSelectedClip({ id: clip.id, type: "video" });
           setTab("video");
           setPlayhead(clip.timelineStart);
+        }}
+        onAddStorySequence={(shots) => {
+          let cursor = getTimelineDuration(doc);
+          const stamp = Date.now();
+          const additions = shots.flatMap(({ asset, sourceStart, duration }, index) => {
+            if (!asset.mime_type.startsWith("video/") || !Number.isFinite(sourceStart) || !Number.isFinite(duration) || sourceStart < 0 || duration < 0.5) return [];
+            const safeDuration = asset.duration == null ? Math.min(3, duration) : Math.min(duration, asset.duration - sourceStart);
+            if (safeDuration < 0.5 || (asset.duration != null && sourceStart + safeDuration > asset.duration + 0.001)) return [];
+            const clip = {
+              id: `story-sequence-${stamp}-${index}`, mediaId: asset.id,
+              sourceStart, duration: safeDuration, timelineStart: cursor,
+              trackIndex: 0, transition: "none" as const,
+            };
+            cursor += safeDuration;
+            return [clip];
+          });
+          if (!additions.length) return;
+          update({ ...doc, videoClips: [...doc.videoClips, ...additions] });
+          setSelectedClip({ id: additions[0].id, type: "video" });
+          setTab("video");
+          setPlayhead(additions[0].timelineStart);
         }} />
       <section className="caption-intelligence-panel" aria-label="Caption intelligence">
         <div className="timeline-quality-heading">
