@@ -280,7 +280,7 @@ export function VisualMediaInspector({ assets, projectId, storyBeats = [], onCre
             </div>
           </article>;
         })}
-        {onAddStorySequence && <div className="visual-story-sequence">
+        {onAddStorySequence && <div className="visual-story-sequence" aria-label="Story sequence storyboard preview">
           <strong>Proposed story sequence · {sequence.length} of {storyBeats.length} beats</strong>
           <small>Strong and possible wording matches are arranged in story-beat order. Each source shot is capped at 3 seconds and checked against the known media duration. Review before adding.</small>
           {sequence
@@ -294,8 +294,17 @@ export function VisualMediaInspector({ assets, projectId, storyBeats = [], onCre
             .map(({ match, asset, duration }, index, ordered) => {
               const remaining = asset.duration == null ? 3 : Math.max(0, asset.duration - match.timestamp);
               const shotDuration = Math.min(remaining, Math.max(0.5, storySequenceDurations[match.beatId] ?? duration));
+              const sequenceStart = ordered.slice(0, index).reduce((total, item) => {
+                const itemRemaining = item.asset.duration == null ? 3 : Math.max(0, item.asset.duration - item.match.timestamp);
+                return total + Math.min(itemRemaining, Math.max(0.5, storySequenceDurations[item.match.beatId] ?? item.duration));
+              }, 0);
+              const storyboardFrame = (storyboards[asset.id] ?? []).find((scene) => Math.abs(scene.timestamp - match.timestamp) < 0.001);
               return <article key={match.beatId}>
                 <b>{index + 1}. {match.beatTitle}</b>
+                <small>Sequence position {sequenceStart.toFixed(1)}s · shot length {shotDuration.toFixed(1)}s</small>
+                {storyboardFrame?.thumbnailUrl
+                  ? <img className="visual-storyboard-thumbnail" src={storyboardFrame.thumbnailUrl} alt={`Proposed shot for ${match.beatTitle} from ${asset.filename}`} loading="lazy" />
+                  : <div className="visual-storyboard-thumbnail-placeholder">No storyboard thumbnail available</div>}
                 <small>{asset.filename} · source {match.timestamp.toFixed(1)}s · {match.confidence} wording match</small>
                 <label>Shot duration
                   <input aria-label={`Duration for ${match.beatTitle}`} type="number" min="0.5" max={remaining} step="0.1"
