@@ -15,10 +15,10 @@ _CONTEXT_TERMS = ("today", "first", "before", "when", "started", "begin", "backg
 
 def _role_for(index: int, total: int, sentence: str) -> tuple[str, str]:
     text = sentence.casefold()
-    if any(term in text for term in _CTA_TERMS):
-        return "call_to_action", "Close with a clear next step for the audience."
     if index == 0:
         return "hook", "Open with the most compelling supplied line to earn attention."
+    if any(term in text for term in _CTA_TERMS):
+        return "call_to_action", "Close with a clear next step for the audience."
     if any(term in text for term in _PAYOFF_TERMS) or index == total - 1:
         return "payoff", "Deliver the result, reveal, or key takeaway before the ending."
     if any(term in text for term in _CONTEXT_TERMS) or index == 1:
