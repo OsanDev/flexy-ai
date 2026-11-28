@@ -156,6 +156,15 @@ def _send_verification_email(email: str, token: str) -> None:
         server.send_message(message)
 
 
+def _create_verification_token(db, user_id: str) -> str:
+    token = secrets.token_urlsafe(32)
+    now = int(time.time())
+    db.execute("UPDATE email_verification_tokens SET used_at=? WHERE user_id=? AND used_at IS NULL", (now, user_id))
+    db.execute("INSERT INTO email_verification_tokens(token_hash,user_id,expires_at) VALUES(?,?,?)", (hashlib.sha256(token.encode('utf-8')).hexdigest(), user_id, now + VERIFY_TOKEN_TTL_SECONDS))
+    db.commit()
+    return token
+
+
 def current_user(request: Request):
     db = storage.connect()
     try:
@@ -182,15 +191,19 @@ def register(payload: Credentials, request: Request, response: Response):
     db = storage.connect()
     try:
         user = create_user(db, payload.email, payload.password)
-        token, _ = create_session(db, user.id)
+        verification_token = _create_verification_token(db, user.id)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     except AuthError as exc:
         raise HTTPException(409, "An account with that email already exists.") from exc
     finally:
         db.close()
-    _issue(response, token)
-    return {"id": user.id, "email": user.email}
+    try:
+        _send_verification_email(user.email, verification_token)
+    except Exception:
+        _logger.exception("New-account verification email could not be delivered")
+    return {"id": user.id, "email": user.email, "verification_required": True,
+            "message": "Account created. Check your email for a verification link, or request a new one."}
 
 
 @router.post("/login")
@@ -205,6 +218,9 @@ def login(payload: Credentials, request: Request, response: Response):
             user = authenticate(db, payload.email, payload.password)
         except InvalidCredentials as exc:
             raise HTTPException(401, "Invalid email or password.") from exc
+        verified = db.execute("SELECT email_verified_at FROM users WHERE id=?", (user.id,)).fetchone()
+        if not verified or not verified["email_verified_at"]:
+            raise HTTPException(403, "Please verify your email address before signing in.")
         db.execute("DELETE FROM auth_login_limits WHERE key_hash=?", (key_hash,))
         db.commit()
         token, _ = create_session(db, user.id)
