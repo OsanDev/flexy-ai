@@ -23,7 +23,10 @@ def test_password_reset_is_one_time_and_revokes_existing_sessions(tmp_path, monk
     client = _client(tmp_path, monkeypatch)
     credentials = {"email": "editor@example.com", "password": "a-long-secure-password"}
     assert client.post("/api/auth/register", json=credentials, headers=_headers()).status_code == 201
-    assert client.get("/api/auth/me").status_code == 200
+    with storage.connect() as db:
+        db.execute("UPDATE users SET email_verified_at=CURRENT_TIMESTAMP WHERE email=?", (credentials["email"],))
+        db.commit()
+    assert client.post("/api/auth/login", json=credentials, headers=_headers()).status_code == 200
 
     delivered = {}
     monkeypatch.setattr(
