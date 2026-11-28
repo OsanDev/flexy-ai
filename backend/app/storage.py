@@ -128,6 +128,14 @@ def init_db() -> None:
             FOREIGN KEY(project_id) REFERENCES projects(id)
         );
         """)
+        # Mark pre-existing accounts as verified once; new registrations remain unverified.
+        migration = "2026_11_28_mark_legacy_accounts_verified"
+        db.execute("CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+        applied = db.execute("SELECT 1 FROM schema_migrations WHERE name=?", (migration,)).fetchone()
+        if not applied:
+            db.execute("UPDATE users SET email_verified_at=CURRENT_TIMESTAMP WHERE email_verified_at IS NULL")
+            db.execute("INSERT INTO schema_migrations(name) VALUES(?)", (migration,))
+
         project_columns = {row[1] for row in db.execute("PRAGMA table_info(projects)").fetchall()}
         if "owner_id" not in project_columns:
             # Legacy projects remain unowned. Never silently assign them to a new account.
