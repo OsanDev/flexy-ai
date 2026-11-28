@@ -195,21 +195,6 @@ export function VisualMediaInspector({ assets, projectId, storyBeats = [], onCre
               }}>
               Ask AI Director for edit recommendations
             </button>}
-            {storyBeats.length > 0 && storyboards[asset.id]?.some((scene) => scene.available) && <div className="visual-shot-ranking" aria-label="Story to footage matches">
-              <strong>Story-to-Footage matches</strong>
-              <small>Suggestions compare story wording with analyzed scene descriptions, visible subjects and actions. They do not use visual-interest scores as story relevance. Review each match before adding it.</small>
-              {matchStoryBeatsToFootage(storyBeats, storyboards[asset.id]).map((match) => <article key={match.beatId}>
-                <div><b>{match.beatTitle}</b><span>{match.score}/100 · {match.confidence}</span></div>
-                <small>Suggested source moment: {match.timestamp.toFixed(1)}s</small>
-                <small>{match.reason}</small>
-                {match.matchedTerms.length > 0 && <small>Evidence terms: {match.matchedTerms.join(", ")}</small>}
-                <div className="visual-shot-actions">
-                  <button type="button" onClick={() => void previewShot(asset, match.timestamp)} disabled={framePreviewBusy === asset.id + ":" + match.timestamp || match.confidence === "weak"}>Preview suggested shot</button>
-                  {onAddShotToTimeline && <button type="button" disabled={match.confidence === "weak"} onClick={() => onAddShotToTimeline(asset, match.timestamp)}>Add suggested shot</button>}
-                </div>
-              </article>)}
-              <small>Low-confidence matches are intentionally not addable. Build storyboards for other clips to compare their footage too.</small>
-            </div>}
             {storyboards[asset.id]?.some((scene) => scene.available) && <div className="visual-shot-ranking">
               <strong>Shot review ranking</strong>
               <small>Adjust how much pixel-based contrast, edge and colour evidence influences the review order. This is not a measure of artistic quality.</small>
@@ -265,6 +250,24 @@ export function VisualMediaInspector({ assets, projectId, storyBeats = [], onCre
         </div>
       </article>)}
     </div>
+    {storyBeats.length > 0 && visualAssets.some((asset) => storyboards[asset.id]?.some((scene) => scene.available)) && <div className="visual-shot-ranking" aria-label="Cross-asset story to footage matches">
+      <strong>Story-to-Footage · all video assets</strong>
+      <small>Each story beat is compared across every built storyboard. The best candidate is selected by shared wording in AI scene descriptions, visible subjects and actions. This is text overlap, not deep semantic or visual story understanding.</small>
+      {matchStoryBeatsToFootage(storyBeats, visualAssets.flatMap((asset) => (storyboards[asset.id] ?? []).map((scene) => ({ ...scene, assetId: asset.id, assetName: asset.filename })))).map((match) => {
+        const sourceAsset = visualAssets.find((asset) => asset.id === match.assetId);
+        return <article key={match.beatId}>
+          <div><b>{match.beatTitle}</b><span>{match.score}/100 · {match.confidence}</span></div>
+          <small>Best source: {match.assetName ?? "Unknown asset"} · {match.timestamp.toFixed(1)}s</small>
+          <small>{match.reason}</small>
+          {match.matchedTerms.length > 0 && <small>Shared wording: {match.matchedTerms.join(", ")}</small>}
+          <div className="visual-shot-actions">
+            {sourceAsset && <button type="button" onClick={() => void previewShot(sourceAsset, match.timestamp)} disabled={framePreviewBusy === sourceAsset.id + ":" + match.timestamp || match.confidence === "weak"}>Preview best match</button>}
+            {sourceAsset && onAddShotToTimeline && <button type="button" disabled={match.confidence === "weak"} onClick={() => onAddShotToTimeline(sourceAsset, match.timestamp)}>Add suggested shot</button>}
+          </div>
+        </article>;
+      })}
+      <small>Build storyboards for multiple clips to unlock cross-asset comparisons. Weak matches require manual review and cannot be added.</small>
+    </div>}
     {loading && <small className="visual-media-loading">Inspecting media previews…</small>}
     {visualAssets.length > 12 && <small className="visual-media-loading">Showing the first 12 visual assets.</small>}
     <small className="visual-media-disclaimer">AI scene analysis is optional. Building a storyboard detects scene boundaries and sends up to six representative frames to the configured vision provider. It requires FLEXY_AI_API_KEY on the backend. Model descriptions can be wrong; verify them before editing. Images and pixel statistics remain local to the browser.</small>
