@@ -201,6 +201,28 @@ export default function App() {
     }
   };
 
+  const confirmEmailVerification = async () => {
+    setResetNotice(""); setResetError("");
+    if (!verificationToken) { setResetError("This verification link is missing its token. Request a new link."); return; }
+    try {
+      const response = await fetch(API_BASE + "/api/auth/email-verification/confirm", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: verificationToken }) });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail ?? "Verification failed (" + response.status + ").");
+      setResetNotice("Email verified. You can now sign in."); setEmail(resetEmail); setPassword(""); setAuthView("login");
+      window.history.replaceState({}, "", window.location.pathname);
+    } catch (cause) { setResetError(cause instanceof Error ? cause.message : "Could not verify this email."); }
+  };
+
+  const resendEmailVerification = async () => {
+    setResetNotice(""); setResetError("");
+    try {
+      const response = await fetch(API_BASE + "/api/auth/email-verification/request", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: resetEmail || email }) });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail ?? "Request failed (" + response.status + ").");
+      setResetNotice(payload.message ?? "If the account needs verification, instructions will be sent.");
+    } catch (cause) { setResetError(cause instanceof Error ? cause.message : "Could not request a verification email."); }
+  };
+
   const signIn = async (event: FormEvent, mode: "login" | "register") => {
     event.preventDefault();
     setError("");
