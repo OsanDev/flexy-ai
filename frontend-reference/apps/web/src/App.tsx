@@ -3,6 +3,7 @@ import { ExportPanel } from "./components/ExportPanel";
 import { TimelineComposer } from "./components/TimelineComposer";
 import { AssetLibrary } from "./components/AssetLibrary";
 import { ProjectDashboard } from "./components/ProjectDashboard";
+import { ReferralRewards } from "./components/ReferralRewards";
 import type { MediaAsset } from "./lib/mediaApi";
 import { projectApi } from "./lib/projectApi";
 import type { TimelineDocument } from "./lib/timelineGraph";
@@ -45,7 +46,13 @@ async function authRequest(path: string, email: string, password: string) {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({
+      email,
+      password,
+      ...(path === "register" && new URLSearchParams(window.location.search).get("ref")
+        ? { referral_code: new URLSearchParams(window.location.search).get("ref") }
+        : {}),
+    }),
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(payload.detail ?? `Authentication failed (${response.status})`);
@@ -478,6 +485,7 @@ export default function App() {
             <button className="secondary" onClick={() => void signOut()}>Sign out</button>
           </div>
           <ProjectDashboard onOpen={(id) => { setProjectId(id); setGraphMode("timeline"); }} />
+          <ReferralRewards />
           {projectId.trim() && <button className="secondary dashboard-back" onClick={() => {
             setProjectId(""); setProjectLoaded(false); setProjectDocument(undefined);
             projectDocumentRef.current = undefined; setAssets([]);
