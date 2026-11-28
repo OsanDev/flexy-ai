@@ -3,10 +3,12 @@ import type { MediaAsset } from "../lib/mediaApi";
 import { mediaApi, type SceneVisionResult } from "../lib/mediaApi";
 import { analyzePreviewPixels, type VisualProfile } from "../lib/visualMediaAnalysis";
 import { rankShots } from "../lib/visualShotRanking";
+import { matchStoryBeatsToFootage, type StoryBeatInput } from "../lib/storyFootageMatching";
 
 type Props = {
   assets: MediaAsset[];
   projectId: string;
+  storyBeats?: StoryBeatInput[];
   onCreateEditPlan?: (instruction: string) => void;
   onAddShotToTimeline?: (asset: MediaAsset, sourceStart: number) => void;
 };
@@ -17,7 +19,7 @@ type StoryboardScene = {
   visual_interest?: number; thumbnailUrl: string | null;
 };
 
-export function VisualMediaInspector({ assets, projectId, onCreateEditPlan, onAddShotToTimeline }: Props) {
+export function VisualMediaInspector({ assets, projectId, storyBeats = [], onCreateEditPlan, onAddShotToTimeline }: Props) {
   const visualAssets = assets.filter((asset) => asset.mime_type.startsWith("image/") || asset.mime_type.startsWith("video/")).slice(0, 12);
   const [items, setItems] = useState<InspectedAsset[]>([]);
   const [loading, setLoading] = useState(false);
@@ -193,6 +195,21 @@ export function VisualMediaInspector({ assets, projectId, onCreateEditPlan, onAd
               }}>
               Ask AI Director for edit recommendations
             </button>}
+            {storyBeats.length > 0 && storyboards[asset.id]?.some((scene) => scene.available) && <div className="visual-shot-ranking" aria-label="Story to footage matches">
+              <strong>Story-to-Footage matches</strong>
+              <small>Suggestions compare story wording with analyzed scene descriptions, visible subjects and actions. They do not use visual-interest scores as story relevance. Review each match before adding it.</small>
+              {matchStoryBeatsToFootage(storyBeats, storyboards[asset.id]).map((match) => <article key={match.beatId}>
+                <div><b>{match.beatTitle}</b><span>{match.score}/100 · {match.confidence}</span></div>
+                <small>Suggested source moment: {match.timestamp.toFixed(1)}s</small>
+                <small>{match.reason}</small>
+                {match.matchedTerms.length > 0 && <small>Evidence terms: {match.matchedTerms.join(", ")}</small>}
+                <div className="visual-shot-actions">
+                  <button type="button" onClick={() => void previewShot(asset, match.timestamp)} disabled={framePreviewBusy === asset.id + ":" + match.timestamp || match.confidence === "weak"}>Preview suggested shot</button>
+                  {onAddShotToTimeline && <button type="button" disabled={match.confidence === "weak"} onClick={() => onAddShotToTimeline(asset, match.timestamp)}>Add suggested shot</button>}
+                </div>
+              </article>)}
+              <small>Low-confidence matches are intentionally not addable. Build storyboards for other clips to compare their footage too.</small>
+            </div>}
             {storyboards[asset.id]?.some((scene) => scene.available) && <div className="visual-shot-ranking">
               <strong>Shot review ranking</strong>
               <small>Adjust how much pixel-based contrast, edge and colour evidence influences the review order. This is not a measure of artistic quality.</small>
