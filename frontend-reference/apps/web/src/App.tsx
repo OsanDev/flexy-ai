@@ -426,7 +426,15 @@ export default function App() {
         </section>
       ) : !signedIn ? (
         <section className="panel auth-panel">
-          {authView === "forgot" ? (
+          {authView === "verify" ? (
+            <>
+              <div className="panel-heading"><div><p className="eyebrow">ACCOUNT SECURITY</p><h2>Verify your email</h2></div><span className="status-dot">● EMAIL CHECK</span></div>
+              <p className="hint">Open the one-time verification link sent to {resetEmail || email}. Links expire after 24 hours.</p>
+              {verificationToken && <button className="primary" type="button" onClick={() => void confirmEmailVerification()}>Verify email address</button>}
+              <button className="secondary" type="button" onClick={() => void resendEmailVerification()}>Resend verification email</button>
+              <button className="secondary" type="button" onClick={() => { setAuthView("login"); setResetError(""); setResetNotice(""); }}>Back to sign in</button>
+            </>
+          ) : authView === "forgot" ? (
             <>
               <div className="panel-heading"><div><p className="eyebrow">ACCOUNT RECOVERY</p><h2>Reset your password</h2></div><span className="status-dot">● SECURE LINK</span></div>
               <p className="hint">Enter your account email. If it matches an account, we'll send a one-time reset link.</p>
