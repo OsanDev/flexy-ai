@@ -152,7 +152,7 @@ try {
     if (!inspectorSource.includes(contract)) throw new Error(`Story sequence transition review is missing ${contract}`);
   }
   const composerSource = await import("node:fs/promises").then(({ readFile }) => readFile(join(root, "src/components/TimelineComposer.tsx"), "utf8"));
-  for (const contract of ["requestAudioBeatAnalysis", "aria-label=\"Music beat analysis\"", "beatAnalysis.beats", "beatTimes: beatAnalysis?.beats ?? []", "beat-marker-strip", "projectBeatMarkers", "timeline-beat-marker", 'transition === "fade" ? "fade"']) {
+  for (const contract of ["requestAudioBeatAnalysis", "aria-label=\"Music beat analysis\"", "beatAnalysis.beats", "beatTimes: beatAnalysis?.beats ?? []", "beat-marker-strip", "projectBeatMarkers", "timeline-beat-marker", "buildStorySequenceDraft"]) {
     if (!composerSource.includes(contract)) throw new Error(`Visible beat-analysis workflow is missing ${contract}`);
   }
   const projectedBeats = projectBeatMarkers(
