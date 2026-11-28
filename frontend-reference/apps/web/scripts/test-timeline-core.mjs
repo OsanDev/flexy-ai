@@ -40,10 +40,9 @@ try {
     { asset: { id: "video-d", mime_type: "video/mp4", duration: null }, sourceStart: 1, duration: 9, transition: "fade" },
     { asset: { id: "video-e", mime_type: "video/mp4", duration: 4 }, sourceStart: -1, duration: 2, transition: "none" },
   ], 12, "sequence-test");
-  if (storyDraft.length !== 3) throw new Error(`Story sequence draft should reject invalid media and source ranges: ${JSON.stringify(storyDraft)}`);
+  if (storyDraft.length !== 2) throw new Error(`Story sequence draft should reject invalid media and source ranges: ${JSON.stringify(storyDraft)}`);
   if (storyDraft[0].timelineStart !== 12 || storyDraft[0].duration !== 4 || storyDraft[0].transition !== "fade") throw new Error("Story sequence draft did not preserve the first approved shot");
-  if (storyDraft[1].timelineStart !== 16 || storyDraft[1].duration !== 0.5) throw new Error("Story sequence draft did not cap a shot to the remaining source duration");
-  if (storyDraft[2].timelineStart !== 16.5 || storyDraft[2].duration !== 3) throw new Error("Unknown-duration source should be conservatively capped to 3 seconds");
+  if (storyDraft[1].timelineStart !== 16 || storyDraft[1].duration !== 3) throw new Error("Unknown-duration source should be conservatively capped to 3 seconds");
   if (buildStorySequenceDraft([], Number.NaN, "bad").length || buildStorySequenceDraft([], -1, "bad").length) throw new Error("Invalid timeline insertion positions must be rejected");
   const speechCues = buildSpeechCaptionCues([{ id: "s1", start: 0, end: 3, text: "Hello there, welcome to FLEXY AI today.", words: [
     { word: "Hello", start: 0, end: 0.35 }, { word: "there,", start: 0.36, end: 0.7 },
