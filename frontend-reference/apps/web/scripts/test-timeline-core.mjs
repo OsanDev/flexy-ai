@@ -8,7 +8,7 @@ const root = resolve(new URL("..", import.meta.url).pathname);
 const temp = mkdtempSync(join(tmpdir(), "flexy-timeline-"));
 const tsc = process.env.TSC_BIN || "tsc";
 const result = spawnSync(tsc, [
-  "src/lib/timelineGraph.ts", "src/lib/timelineCommands.ts", "src/lib/audioAutomation.ts", "src/lib/audioMeter.ts", "src/lib/mediaValidation.ts", "src/lib/smartTimelineValidation.ts", "src/lib/beatMarkers.ts", "src/lib/musicTransitionIntelligence.ts", "src/lib/audioMixAssistant.ts", "src/lib/speechCaptionLayout.ts", "src/lib/dialoguePauseTrim.ts", "src/lib/dialogueTrimSync.ts",
+  "src/lib/timelineGraph.ts", "src/lib/timelineCommands.ts", "src/lib/audioAutomation.ts", "src/lib/audioMeter.ts", "src/lib/mediaValidation.ts", "src/lib/smartTimelineValidation.ts", "src/lib/beatMarkers.ts", "src/lib/musicTransitionIntelligence.ts", "src/lib/audioMixAssistant.ts", "src/lib/speechCaptionLayout.ts", "src/lib/dialoguePauseTrim.ts", "src/lib/dialogueTrimSync.ts", "src/lib/storyFootageMatching.ts",
   "--target", "ES2022", "--module", "commonjs", "--strict",
   "--skipLibCheck", "--outDir", temp,
 ], { cwd: root, encoding: "utf8" });
@@ -31,6 +31,7 @@ try {
   const { buildSpeechCaptionCues } = require(join(temp, "speechCaptionLayout.js"));
   const { trimDialoguePauses } = require(join(temp, "dialoguePauseTrim.js"));
   const { synchronizeDialogueAfterTrim } = require(join(temp, "dialogueTrimSync.js"));
+  const { matchStoryBeatsToFootage } = require(join(temp, "storyFootageMatching.js"));
   const speechCues = buildSpeechCaptionCues([{ id: "s1", start: 0, end: 3, text: "Hello there, welcome to FLEXY AI today.", words: [
     { word: "Hello", start: 0, end: 0.35 }, { word: "there,", start: 0.36, end: 0.7 },
     { word: "welcome", start: 0.8, end: 1.2 }, { word: "to", start: 1.21, end: 1.35 },
@@ -176,6 +177,20 @@ try {
   if (validateSmartTimelineDraft(overlappingDraft, smartAssets, 8).valid) throw new Error("Overlapping Smart Timeline shots were not rejected");
   const overlongAudio = { ...validSmartDraft, audio_clips: [{ assetId: "music-1", start: 0, sourceStart: 0, duration: 9, volume: 0.7 }] };
   if (validateSmartTimelineDraft(overlongAudio, smartAssets, 8).valid) throw new Error("Overlong Smart Timeline audio was not rejected");
+  const storyMatches = matchStoryBeatsToFootage([
+    { id: "beat-storm", title: "Escape the storm", purpose: "Show a runner escaping the storm", evidence: "storm escape" },
+    { id: "beat-cooking", title: "Prepare dinner", purpose: "Show food being prepared" },
+  ], [
+    { timestamp: 4.5, description: "A runner moves through heavy rain as storm clouds gather", objects: ["runner", "rain", "storm clouds"], actions: ["running"], available: true, confidence: 0.9 },
+    { timestamp: 8, description: "A chef chops vegetables in a kitchen", objects: ["chef", "vegetables"], actions: ["chopping"], available: true },
+    { timestamp: 2, description: "A runner in a storm", objects: ["runner"], actions: ["running"], available: false },
+  ]);
+  if (storyMatches.length !== 2 || storyMatches[0].timestamp !== 4.5 || storyMatches[0].confidence !== "strong" || !storyMatches[0].matchedTerms.includes("storm")) throw new Error(`Story-to-footage matching failed to explain its best semantic match: ${JSON.stringify(storyMatches)}`);
+  if (storyMatches[1].timestamp !== 8 || storyMatches[1].confidence === "strong") throw new Error("Story-to-footage matching did not choose the relevant scene or overstate weak evidence");
+  const emptyMatches = matchStoryBeatsToFootage([{ id: "empty", title: "Unknown", purpose: "", evidence: "" }], []);
+  if (emptyMatches[0].confidence !== "weak" || emptyMatches[0].score !== 0) throw new Error("Missing scene evidence should return an explicit weak match");
+  const disabledMatches = matchStoryBeatsToFootage([{ id: "disabled", title: "Runner", purpose: "running" }], [{ timestamp: 1, description: "Runner running", objects: ["runner"], actions: ["running"], available: false }]);
+  if (disabledMatches[0].score !== 0) throw new Error("Unavailable vision results must never be matched");
   process.stdout.write("Smart Timeline API contract and draft-safety checks passed.\n");
   process.stdout.write("Timeline core checks passed: move, trim/duration, audio level, validation, graph serialization, configurable ducking, volume automation normalization/interpolation, audio bus routing and mixer serialization, peak dBFS conversion, meter scaling, mixed-file upload validation, beat projection, beat-synced transition suggestions, dialogue-caption-synchronized music ducking automation, word-timed speech caption layout, duration, and invalid-command rollback.\n");
 } finally {
