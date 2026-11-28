@@ -11,7 +11,7 @@ type Props = {
   storyBeats?: StoryBeatInput[];
   onCreateEditPlan?: (instruction: string) => void;
   onAddShotToTimeline?: (asset: MediaAsset, sourceStart: number) => void;
-  onAddStorySequence?: (shots: Array<{ asset: MediaAsset; sourceStart: number; duration: number }>) => void;
+  onAddStorySequence?: (shots: Array<{ asset: MediaAsset; sourceStart: number; duration: number; transition: "none" | "fade" }>) => void;
 };
 type InspectedAsset = { asset: MediaAsset; url: string | null; profile: VisualProfile | null; error?: string };
 type StoryboardScene = {
@@ -35,7 +35,7 @@ export function VisualMediaInspector({ assets, projectId, storyBeats = [], onCre
   const [visualWeight, setVisualWeight] = useState(25);
   const [storySequenceOrder, setStorySequenceOrder] = useState<string[]>([]);
   const [storySequenceDurations, setStorySequenceDurations] = useState<Record<string, number>>({});
-  const [removedStoryBeats, setRemovedStoryBeats] = useState<string[]>([]);
+  const [removedStoryBeats, setRemovedStoryBeats] = useState<string[]>([]);\n  const [storySequenceTransitions, setStorySequenceTransitions] = useState<Record<string, "none" | "fade">>({});
   const storyboardUrls = useRef<string[]>([]);
 
   useEffect(() => () => {
@@ -303,6 +303,14 @@ export function VisualMediaInspector({ assets, projectId, storyBeats = [], onCre
                       if (Number.isFinite(value)) setStorySequenceDurations((current) => ({ ...current, [match.beatId]: Math.min(remaining, Math.max(0.5, value)) }));
                     }} />
                 </label>
+                <label>Transition into this shot
+                  <select aria-label={`Transition into ${match.beatTitle}`} value={storySequenceTransitions[match.beatId] ?? "none"}
+                    onChange={(event) => setStorySequenceTransitions((current) => ({ ...current, [match.beatId]: event.target.value === "fade" ? "fade" : "none" }))}>
+                    <option value="none">Cut (recommended default)</option>
+                    <option value="fade">Fade (optional suggestion)</option>
+                  </select>
+                </label>
+                <small>Review suggestion: a short fade can soften this story beat change. Keep a clean cut when you want sharper pacing.</small>
                 <div className="visual-shot-actions">
                   <button type="button" disabled={index === 0} onClick={() => setStorySequenceOrder(ordered.map((item) => item.match.beatId).map((id, position, ids) => position === index ? ids[index - 1] : position === index - 1 ? ids[index] : id))}>Move up</button>
                   <button type="button" disabled={index === ordered.length - 1} onClick={() => setStorySequenceOrder(ordered.map((item) => item.match.beatId).map((id, position, ids) => position === index ? ids[index + 1] : position === index + 1 ? ids[index] : id))}>Move down</button>
@@ -321,7 +329,7 @@ export function VisualMediaInspector({ assets, projectId, storyBeats = [], onCre
               })
               .map(({ asset, match, duration }) => {
                 const remaining = asset.duration == null ? 3 : Math.max(0, asset.duration - match.timestamp);
-                return { asset, sourceStart: match.timestamp, duration: Math.min(remaining, Math.max(0.5, storySequenceDurations[match.beatId] ?? duration)) };
+                return { asset, sourceStart: match.timestamp, duration: Math.min(remaining, Math.max(0.5, storySequenceDurations[match.beatId] ?? duration)), transition: storySequenceTransitions[match.beatId] ?? "none" };
               });
             onAddStorySequence(approved);
           }}>
