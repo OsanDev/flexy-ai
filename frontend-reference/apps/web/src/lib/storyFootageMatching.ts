@@ -12,11 +12,15 @@ export type FootageSceneInput = {
   actions: string[];
   available: boolean;
   confidence?: number;
+  assetId?: string;
+  assetName?: string;
 };
 
 export type StoryFootageMatch = {
   beatId: string;
   beatTitle: string;
+  assetId?: string;
+  assetName?: string;
   timestamp: number;
   score: number;
   confidence: "strong" | "possible" | "weak";
@@ -65,6 +69,8 @@ export function matchStoryBeatsToFootage(
       return {
         beatId: beat.id,
         beatTitle: beat.title,
+        assetId: best?.scene.assetId,
+        assetName: best?.scene.assetName,
         timestamp: best?.scene.timestamp ?? 0,
         score: best?.score ?? 0,
         confidence: "weak" as const,
@@ -76,6 +82,8 @@ export function matchStoryBeatsToFootage(
     return {
       beatId: beat.id,
       beatTitle: beat.title,
+      assetId: best.scene.assetId,
+      assetName: best.scene.assetName,
       timestamp: best.scene.timestamp,
       score: best.score,
       confidence,
