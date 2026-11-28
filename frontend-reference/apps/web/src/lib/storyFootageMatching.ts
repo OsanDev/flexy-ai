@@ -48,6 +48,7 @@ export function matchStoryBeatsToFootage(
   const usableScenes = scenes.filter((scene) =>
     scene.available && Number.isFinite(scene.timestamp) && scene.timestamp >= 0,
   );
+  const reservedScenes = new Set<string>();
   return beats.map((beat) => {
     const beatTerms = [...new Set(terms(`${beat.title} ${beat.purpose} ${beat.evidence ?? ""}`))];
     const candidates = usableScenes.map((scene) => {
@@ -64,7 +65,8 @@ export function matchStoryBeatsToFootage(
       const score = Math.round(Math.min(100, coverage * 75 + overlap * 25));
       return { scene, matchedTerms, score };
     }).sort((a, b) => b.score - a.score || a.scene.timestamp - b.scene.timestamp);
-    const best = candidates[0];
+    const best = candidates.find(({ scene }) => !reservedScenes.has(`${scene.assetId ?? ""}:${scene.timestamp}`)) ?? candidates[0];
+    if (best && best.score >= 8) reservedScenes.add(`${best.scene.assetId ?? ""}:${best.scene.timestamp}`);
     if (!best || best.score < 8) {
       return {
         beatId: beat.id,
