@@ -11,6 +11,7 @@ type Props = {
   storyBeats?: StoryBeatInput[];
   onCreateEditPlan?: (instruction: string) => void;
   onAddShotToTimeline?: (asset: MediaAsset, sourceStart: number) => void;
+  onAddStorySequence?: (shots: Array<{ asset: MediaAsset; sourceStart: number; duration: number }>) => void;
 };
 type InspectedAsset = { asset: MediaAsset; url: string | null; profile: VisualProfile | null; error?: string };
 type StoryboardScene = {
@@ -19,7 +20,7 @@ type StoryboardScene = {
   visual_interest?: number; thumbnailUrl: string | null;
 };
 
-export function VisualMediaInspector({ assets, projectId, storyBeats = [], onCreateEditPlan, onAddShotToTimeline }: Props) {
+export function VisualMediaInspector({ assets, projectId, storyBeats = [], onCreateEditPlan, onAddShotToTimeline, onAddStorySequence }: Props) {
   const visualAssets = assets.filter((asset) => asset.mime_type.startsWith("image/") || asset.mime_type.startsWith("video/")).slice(0, 12);
   const [items, setItems] = useState<InspectedAsset[]>([]);
   const [loading, setLoading] = useState(false);
@@ -250,24 +251,46 @@ export function VisualMediaInspector({ assets, projectId, storyBeats = [], onCre
         </div>
       </article>)}
     </div>
-    {storyBeats.length > 0 && visualAssets.some((asset) => storyboards[asset.id]?.some((scene) => scene.available)) && <div className="visual-shot-ranking" aria-label="Cross-asset story to footage matches">
-      <strong>Story-to-Footage · all video assets</strong>
-      <small>Each story beat is compared across every built storyboard. The best candidate is selected by shared wording in AI scene descriptions, visible subjects and actions. This is text overlap, not deep semantic or visual story understanding.</small>
-      {matchStoryBeatsToFootage(storyBeats, visualAssets.flatMap((asset) => (storyboards[asset.id] ?? []).map((scene) => ({ ...scene, assetId: asset.id, assetName: asset.filename })))).map((match) => {
-        const sourceAsset = visualAssets.find((asset) => asset.id === match.assetId);
-        return <article key={match.beatId}>
-          <div><b>{match.beatTitle}</b><span>{match.score}/100 · {match.confidence}</span></div>
-          <small>Best source: {match.assetName ?? "Unknown asset"} · {match.timestamp.toFixed(1)}s</small>
-          <small>{match.reason}</small>
-          {match.matchedTerms.length > 0 && <small>Shared wording: {match.matchedTerms.join(", ")}</small>}
-          <div className="visual-shot-actions">
-            {sourceAsset && <button type="button" onClick={() => void previewShot(sourceAsset, match.timestamp)} disabled={framePreviewBusy === sourceAsset.id + ":" + match.timestamp || match.confidence === "weak"}>Preview best match</button>}
-            {sourceAsset && onAddShotToTimeline && <button type="button" disabled={match.confidence === "weak"} onClick={() => onAddShotToTimeline(sourceAsset, match.timestamp)}>Add suggested shot</button>}
-          </div>
-        </article>;
-      })}
-      <small>Build storyboards for multiple clips to unlock cross-asset comparisons. Weak matches require manual review and cannot be added.</small>
-    </div>}
+    {storyBeats.length > 0 && visualAssets.some((asset) => storyboards[asset.id]?.some((scene) => scene.available)) && (() => {
+      const matches = matchStoryBeatsToFootage(storyBeats, visualAssets.flatMap((asset) => (storyboards[asset.id] ?? []).map((scene) => ({ ...scene, assetId: asset.id, assetName: asset.filename }))));
+      const sequence = matches.flatMap((match) => {
+        const asset = visualAssets.find((item) => item.id === match.assetId);
+        if (!asset || match.confidence === "weak") return [];
+        const remaining = asset.duration == null ? 3 : Math.max(0, asset.duration - match.timestamp);
+        const duration = Math.min(3, remaining);
+        return duration >= 0.5 ? [{ match, asset, duration }] : [];
+      });
+      return <div className="visual-shot-ranking" aria-label="Cross-asset story to footage matches">
+        <strong>Story-to-Footage · all video assets</strong>
+        <small>Each story beat is compared across every built storyboard. The best candidate is selected by shared wording in AI scene descriptions, visible subjects and actions. This is text overlap, not deep semantic or visual story understanding.</small>
+        {matches.map((match) => {
+          const sourceAsset = visualAssets.find((asset) => asset.id === match.assetId);
+          return <article key={match.beatId}>
+            <div><b>{match.beatTitle}</b><span>{match.score}/100 · {match.confidence}</span></div>
+            <small>Best source: {match.assetName ?? "Unknown asset"} · {match.timestamp.toFixed(1)}s</small>
+            <small>{match.reason}</small>
+            {match.matchedTerms.length > 0 && <small>Shared wording: {match.matchedTerms.join(", ")}</small>}
+            <div className="visual-shot-actions">
+              {sourceAsset && <button type="button" onClick={() => void previewShot(sourceAsset, match.timestamp)} disabled={framePreviewBusy === sourceAsset.id + ":" + match.timestamp || match.confidence === "weak"}>Preview best match</button>}
+              {sourceAsset && onAddShotToTimeline && <button type="button" disabled={match.confidence === "weak"} onClick={() => onAddShotToTimeline(sourceAsset, match.timestamp)}>Add suggested shot</button>}
+            </div>
+          </article>;
+        })}
+        {onAddStorySequence && <div className="visual-story-sequence">
+          <strong>Proposed story sequence · {sequence.length} of {storyBeats.length} beats</strong>
+          <small>Strong and possible wording matches are arranged in story-beat order. Each source shot is capped at 3 seconds and checked against the known media duration. Review before adding.</small>
+          {sequence.map(({ match, asset, duration }, index) => <article key={match.beatId}>
+            <b>{index + 1}. {match.beatTitle}</b>
+            <small>{asset.filename} · source {match.timestamp.toFixed(1)}s · {duration.toFixed(1)}s · {match.confidence} match</small>
+          </article>)}
+          <button type="button" disabled={!sequence.length} onClick={() => onAddStorySequence(sequence.map(({ asset, match, duration }) => ({ asset, sourceStart: match.timestamp, duration })))}>
+            Add approved sequence to timeline
+          </button>
+          {sequence.length < storyBeats.length && <small>Some beats need stronger scene evidence or a storyboard before they can be included. No clips are added automatically.</small>}
+        </div>}
+        <small>Build storyboards for multiple clips to unlock cross-asset comparisons. Weak matches require manual review and cannot be added.</small>
+      </div>;
+    })()}
     {loading && <small className="visual-media-loading">Inspecting media previews…</small>}
     {visualAssets.length > 12 && <small className="visual-media-loading">Showing the first 12 visual assets.</small>}
     <small className="visual-media-disclaimer">AI scene analysis is optional. Building a storyboard detects scene boundaries and sends up to six representative frames to the configured vision provider. It requires FLEXY_AI_API_KEY on the backend. Model descriptions can be wrong; verify them before editing. Images and pixel statistics remain local to the browser.</small>
