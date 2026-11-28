@@ -1163,6 +1163,15 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
           <div className="director-result-heading"><strong>AI Director analysis</strong><span>{directorPlan.provider === "openai_compatible" ? `Model: ${directorPlan.model ?? "configured provider"}` : "Local planning mode"}</span></div>
           <p>{directorPlan.summary}</p>
           <ul>{directorPlan.suggestions.map((item, index) => <li key={`${item.kind}-${index}`}><strong>{item.title}</strong><span>{item.detail}</span></li>)}</ul>
+          {directorPlan.story_structure && <section className="story-structure" aria-label="Story Intelligence outline">
+            <div className="director-result-heading"><strong>Story Intelligence</strong><span>{directorPlan.story_structure.mode === "transcript_guided" ? "Transcript-guided" : "Creative outline"}</span></div>
+            <ol>{directorPlan.story_structure.beats.map((beat) => <li key={beat.id}>
+              <strong>{beat.title}</strong><span>{beat.purpose}</span>
+              {beat.evidence && <q>{beat.evidence}</q>}
+            </li>)}</ol>
+            {directorPlan.story_structure.notes.map((note, index) => <small key={`story-note-${index}`}>{note}</small>)}
+            <small>{directorPlan.story_structure.notice}</small>
+          </section>}
           {directorPlan.warnings.map((warning, index) => <small key={index}>{warning}</small>)}
           <small>Suggested canvas: {directorPlan.aspect_ratio.label} · {directorPlan.aspect_ratio.width} × {directorPlan.aspect_ratio.height}</small>
         </div>}
