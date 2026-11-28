@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import secrets
+import string
 from pathlib import Path
 from typing import Any
 
@@ -156,6 +158,49 @@ def init_db() -> None:
         columns = {row[1] for row in db.execute("PRAGMA table_info(media)").fetchall()}
         if "metadata_json" not in columns:
             db.execute("ALTER TABLE media ADD COLUMN metadata_json TEXT NOT NULL DEFAULT '{}'")
+
+        user_columns = {row[1] for row in db.execute("PRAGMA table_info(users)").fetchall()}
+        if "referral_code" not in user_columns:
+            db.execute("ALTER TABLE users ADD COLUMN referral_code TEXT")
+        if "subscription_expires_at" not in user_columns:
+            db.execute("ALTER TABLE users ADD COLUMN subscription_expires_at INTEGER")
+        db.executescript("""
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_users_referral_code
+                ON users(referral_code) WHERE referral_code IS NOT NULL;
+            CREATE TABLE IF NOT EXISTS referrals (
+                id TEXT PRIMARY KEY,
+                referrer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                referred_user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+                status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','qualified')),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                qualified_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_referrals_referrer ON referrals(referrer_id,status);
+            CREATE TABLE IF NOT EXISTS referral_rewards (
+                id TEXT PRIMARY KEY,
+                referral_id TEXT NOT NULL UNIQUE REFERENCES referrals(id) ON DELETE CASCADE,
+                referrer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                days INTEGER NOT NULL CHECK(days=2),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS referral_wallets (
+                user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                available_days INTEGER NOT NULL DEFAULT 0 CHECK(available_days >= 0),
+                claimed_days INTEGER NOT NULL DEFAULT 0 CHECK(claimed_days BETWEEN 0 AND 30)
+            );
+        """)
+        for row in db.execute("SELECT id FROM users WHERE referral_code IS NULL").fetchall():
+            while True:
+                code = ''.join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(8))
+                try:
+                    db.execute("UPDATE users SET referral_code=? WHERE id=?", (code, row["id"]))
+                    break
+                except sqlite3.IntegrityError:
+                    continue
+        db.execute("""
+            INSERT OR IGNORE INTO referral_wallets(user_id)
+            SELECT id FROM users
+        """)
 
 def save_project(project_id: str, name: str, project: dict[str, Any],
                  expected_revision: int = 0) -> dict[str, Any]:
