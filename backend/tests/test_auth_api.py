@@ -19,7 +19,7 @@ def _origin():
     return {"origin": "http://localhost:5173"}
 
 
-def test_register_creates_account_and_authenticated_session(tmp_path, monkeypatch):
+def test_register_requires_email_verification_before_sign_in(tmp_path, monkeypatch):
     client = _client(tmp_path, monkeypatch)
     response = client.post(
         "/api/auth/register",
@@ -28,12 +28,11 @@ def test_register_creates_account_and_authenticated_session(tmp_path, monkeypatc
     )
     assert response.status_code == 201
     assert response.json()["email"] == "editor@example.com"
-    assert client.cookies.get("flexy_session")
-    assert client.cookies.get("flexy_csrf")
-
-    session = client.get("/api/auth/me")
-    assert session.status_code == 200
-    assert session.json()["email"] == "editor@example.com"
+    assert response.json()["verification_required"] is True
+    assert not client.cookies.get("flexy_session")
+    assert client.get("/api/auth/me").status_code == 401
+    blocked = client.post("/api/auth/login", json={"email": "editor@example.com", "password": "a-long-secure-password"}, headers=_origin())
+    assert blocked.status_code == 403
 
 
 def test_login_rejects_wrong_password_and_accepts_correct_password(tmp_path, monkeypatch):
