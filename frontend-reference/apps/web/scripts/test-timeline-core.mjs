@@ -187,6 +187,16 @@ try {
   ]);
   if (storyMatches.length !== 2 || storyMatches[0].timestamp !== 4.5 || storyMatches[0].confidence !== "strong" || !storyMatches[0].matchedTerms.includes("storm")) throw new Error(`Story-to-footage matching failed to explain its best semantic match: ${JSON.stringify(storyMatches)}`);
   if (storyMatches[1].confidence !== "weak" || storyMatches[1].score !== 0) throw new Error("Story-to-footage matching overstated a scene with no shared wording");
+  const crossAssetMatches = matchStoryBeatsToFootage(
+    [{ id: "cross-asset", title: "Storm runner", purpose: "runner in storm" }],
+    [
+      { timestamp: 2, description: "A runner on a track", objects: ["runner"], actions: ["running"], available: true, assetId: "asset-a", assetName: "first.mp4" },
+      { timestamp: 7, description: "A runner races through storm rain", objects: ["runner", "storm"], actions: ["racing"], available: true, assetId: "asset-b", assetName: "second.mp4" },
+    ],
+  );
+  if (crossAssetMatches[0].assetId !== "asset-b" || crossAssetMatches[0].assetName !== "second.mp4" || crossAssetMatches[0].timestamp !== 7) {
+    throw new Error(`Cross-asset story matching did not preserve the strongest source asset: ${JSON.stringify(crossAssetMatches)}`);
+  }
   const emptyMatches = matchStoryBeatsToFootage([{ id: "empty", title: "Unknown", purpose: "", evidence: "" }], []);
   if (emptyMatches[0].confidence !== "weak" || emptyMatches[0].score !== 0) throw new Error("Missing scene evidence should return an explicit weak match");
   const disabledMatches = matchStoryBeatsToFootage([{ id: "disabled", title: "Runner", purpose: "running" }], [{ timestamp: 1, description: "Runner running", objects: ["runner"], actions: ["running"], available: false }]);
