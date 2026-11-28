@@ -8,7 +8,7 @@ const root = resolve(new URL("..", import.meta.url).pathname);
 const temp = mkdtempSync(join(tmpdir(), "flexy-timeline-"));
 const tsc = process.env.TSC_BIN || "tsc";
 const result = spawnSync(tsc, [
-  "src/lib/timelineGraph.ts", "src/lib/timelineCommands.ts", "src/lib/audioAutomation.ts", "src/lib/audioMeter.ts", "src/lib/mediaValidation.ts", "src/lib/smartTimelineValidation.ts", "src/lib/beatMarkers.ts", "src/lib/musicTransitionIntelligence.ts", "src/lib/audioMixAssistant.ts", "src/lib/speechCaptionLayout.ts", "src/lib/dialoguePauseTrim.ts", "src/lib/dialogueTrimSync.ts", "src/lib/storyFootageMatching.ts",
+  "src/lib/timelineGraph.ts", "src/lib/timelineCommands.ts", "src/lib/audioAutomation.ts", "src/lib/audioMeter.ts", "src/lib/mediaValidation.ts", "src/lib/smartTimelineValidation.ts", "src/lib/beatMarkers.ts", "src/lib/musicTransitionIntelligence.ts", "src/lib/audioMixAssistant.ts", "src/lib/speechCaptionLayout.ts", "src/lib/dialoguePauseTrim.ts", "src/lib/dialogueTrimSync.ts", "src/lib/storyFootageMatching.ts", "src/lib/storySequenceDraft.ts",
   "--target", "ES2022", "--module", "commonjs", "--strict",
   "--skipLibCheck", "--outDir", temp,
 ], { cwd: root, encoding: "utf8" });
@@ -32,6 +32,19 @@ try {
   const { trimDialoguePauses } = require(join(temp, "dialoguePauseTrim.js"));
   const { synchronizeDialogueAfterTrim } = require(join(temp, "dialogueTrimSync.js"));
   const { matchStoryBeatsToFootage } = require(join(temp, "storyFootageMatching.js"));
+  const { buildStorySequenceDraft } = require(join(temp, "storySequenceDraft.js"));
+  const storyDraft = buildStorySequenceDraft([
+    { asset: { id: "video-a", mime_type: "video/mp4", duration: 8 }, sourceStart: 2, duration: 4, transition: "fade" },
+    { asset: { id: "image-b", mime_type: "image/png", duration: null }, sourceStart: 0, duration: 2, transition: "none" },
+    { asset: { id: "video-c", mime_type: "video/mp4", duration: 5 }, sourceStart: 4.7, duration: 2, transition: "none" },
+    { asset: { id: "video-d", mime_type: "video/mp4", duration: null }, sourceStart: 1, duration: 9, transition: "fade" },
+    { asset: { id: "video-e", mime_type: "video/mp4", duration: 4 }, sourceStart: -1, duration: 2, transition: "none" },
+  ], 12, "sequence-test");
+  if (storyDraft.length !== 3) throw new Error(`Story sequence draft should reject invalid media and source ranges: ${JSON.stringify(storyDraft)}`);
+  if (storyDraft[0].timelineStart !== 12 || storyDraft[0].duration !== 4 || storyDraft[0].transition !== "fade") throw new Error("Story sequence draft did not preserve the first approved shot");
+  if (storyDraft[1].timelineStart !== 16 || storyDraft[1].duration !== 0.5) throw new Error("Story sequence draft did not cap a shot to the remaining source duration");
+  if (storyDraft[2].timelineStart !== 16.5 || storyDraft[2].duration !== 3) throw new Error("Unknown-duration source should be conservatively capped to 3 seconds");
+  if (buildStorySequenceDraft([], Number.NaN, "bad").length || buildStorySequenceDraft([], -1, "bad").length) throw new Error("Invalid timeline insertion positions must be rejected");
   const speechCues = buildSpeechCaptionCues([{ id: "s1", start: 0, end: 3, text: "Hello there, welcome to FLEXY AI today.", words: [
     { word: "Hello", start: 0, end: 0.35 }, { word: "there,", start: 0.36, end: 0.7 },
     { word: "welcome", start: 0.8, end: 1.2 }, { word: "to", start: 1.21, end: 1.35 },
