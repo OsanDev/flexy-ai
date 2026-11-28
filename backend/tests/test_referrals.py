@@ -18,7 +18,7 @@ def test_referral_awards_two_days_only_after_verification_and_only_once(tmp_path
         referred = create_user(db, "referred@example.com", "a-long-secure-password")
         attach_referral(db, referred.id, code)
         wallet = db.execute("SELECT available_days FROM referral_wallets WHERE user_id=?", (referrer.id,)).fetchone()
-        assert wallet["available_days"] == 0
+        assert wallet is None
         qualify_referral(db, referred.id)
         qualify_referral(db, referred.id)
         wallet = db.execute("SELECT available_days FROM referral_wallets WHERE user_id=?", (referrer.id,)).fetchone()
@@ -56,10 +56,12 @@ def test_referral_claim_caps_lifetime_claims_at_30_days(tmp_path, monkeypatch):
     monkeypatch.setattr(storage, "MEDIA_DIR", data_dir / "media")
     monkeypatch.setattr(storage, "RENDER_DIR", data_dir / "renders")
     storage.init_db()
+    monkeypatch.setattr(auth_api, "_send_verification_email", lambda email, token: None)
     monkeypatch.setenv("FLEXY_COOKIE_SECURE", "false")
     client = TestClient(app, base_url="http://testserver")
     credentials = {"email": "claim@example.com", "password": "a-long-secure-password"}
-    client.post("/api/auth/register", json=credentials, headers={"origin": "http://localhost:5173"})
+    registered = client.post("/api/auth/register", json=credentials, headers={"origin": "http://localhost:5173"})
+    assert registered.status_code == 201
     with storage.connect() as db:
         db.execute("UPDATE users SET email_verified_at=CURRENT_TIMESTAMP WHERE email=?", (credentials["email"],))
         user_id = db.execute("SELECT id FROM users WHERE email=?", (credentials["email"],)).fetchone()["id"]
