@@ -21,7 +21,13 @@ def register(client, email):
         json={"email": email, "password": "correct-horse-battery-77"},
     )
     assert response.status_code == 201, response.text
-    return response.json()["id"]
+    user_id = response.json()["id"]
+    with storage.connect() as db:
+        db.execute("UPDATE users SET email_verified_at=CURRENT_TIMESTAMP WHERE id=?", (user_id,))
+        db.commit()
+    login = client.post("/api/auth/login", headers={"origin": ORIGIN}, json={"email": email, "password": "correct-horse-battery-77"})
+    assert login.status_code == 200, login.text
+    return user_id
 
 def test_render_history_requires_login(api_env):
     response = api_env.get("/api/projects/project-a/renders")
