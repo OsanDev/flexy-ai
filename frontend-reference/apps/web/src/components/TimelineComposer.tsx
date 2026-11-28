@@ -1224,7 +1224,7 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
         onAddStorySequence={(shots) => {
           let cursor = getTimelineDuration(doc);
           const stamp = Date.now();
-          const additions = shots.flatMap(({ asset, sourceStart, duration }, index) => {
+          const additions = shots.flatMap(({ asset, sourceStart, duration, transition }, index) => {
             if (!asset.mime_type.startsWith("video/") || !Number.isFinite(sourceStart) || !Number.isFinite(duration) || sourceStart < 0 || duration < 0.5) return [];
             const safeDuration = asset.duration == null ? Math.min(3, duration) : Math.min(duration, asset.duration - sourceStart);
             if (safeDuration < 0.5 || (asset.duration != null && sourceStart + safeDuration > asset.duration + 0.001)) return [];
