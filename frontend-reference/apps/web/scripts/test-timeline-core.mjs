@@ -200,6 +200,16 @@ try {
   if (distinctBeatMatches[0].timestamp === distinctBeatMatches[1].timestamp) {
     throw new Error("One source scene was assigned to multiple story beats instead of reserving a distinct scene");
   }
+  const limitedSceneMatches = matchStoryBeatsToFootage(
+    [
+      { id: "limited-one", title: "Storm runner", purpose: "runner storm" },
+      { id: "limited-two", title: "Storm runner", purpose: "runner storm" },
+    ],
+    [{ timestamp: 3, description: "A runner in a storm", objects: ["runner", "storm"], actions: ["running"], available: true, assetId: "only-source" }],
+  );
+  if (limitedSceneMatches[0].confidence === "weak" || limitedSceneMatches[1].confidence !== "weak") {
+    throw new Error("A single source scene must not be assigned to multiple story beats");
+  }
   const crossAssetMatches = matchStoryBeatsToFootage(
     [{ id: "cross-asset", title: "Storm runner", purpose: "runner in storm" }],
     [
