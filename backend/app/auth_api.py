@@ -145,8 +145,8 @@ def _send_verification_email(email: str, token: str) -> None:
     message["From"] = sender
     message["To"] = email
     message.set_content(
-        "Confirm your FLEXY AI email address using this one-time link within 24 hours:\\n\\n"
-        f"{app_url}/verify-email?token={token}\\n\\n"
+        "Confirm your FLEXY AI email address using this one-time link within 24 hours:\n\n"
+        f"{app_url}/verify-email?token={token}\n\n"
         "If you did not create this account, you can ignore this email."
     )
     with smtplib.SMTP(host, port, timeout=10) as server:
