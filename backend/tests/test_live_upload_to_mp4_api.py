@@ -42,6 +42,11 @@ def test_authenticated_upload_edit_render_and_mp4_download(tmp_path, monkeypatch
             json={"email": "live-export@example.test", "password": "correct-horse-battery-77"},
         )
         assert registered.status_code == 201, registered.text
+        with storage.connect() as db:
+            db.execute("UPDATE users SET email_verified_at=CURRENT_TIMESTAMP WHERE email=?", ("live-export@example.test",))
+            db.commit()
+        login = client.post("/api/auth/login", headers={"origin": ORIGIN}, json={"email": "live-export@example.test", "password": "correct-horse-battery-77"})
+        assert login.status_code == 200, login.text
 
         project_id = "live-export-project"
         created = client.post("/api/projects", json={
