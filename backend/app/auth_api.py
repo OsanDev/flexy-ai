@@ -14,6 +14,7 @@ CSRF = "flexy_csrf"
 LOGIN_WINDOW_SECONDS = 15 * 60
 LOGIN_MAX_FAILURES = 5
 RESET_TOKEN_TTL_SECONDS = 30 * 60
+VERIFY_TOKEN_TTL_SECONDS = 24 * 60 * 60
 _password_hasher = PasswordHasher()
 _logger = logging.getLogger(__name__)
 
@@ -30,6 +31,14 @@ class PasswordResetRequest(BaseModel):
 class PasswordResetConfirm(BaseModel):
     token: str = Field(min_length=32, max_length=256)
     new_password: str = Field(min_length=12, max_length=1024)
+
+
+class EmailVerificationRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+
+
+class EmailVerificationConfirm(BaseModel):
+    token: str = Field(min_length=32, max_length=256)
 
 
 def _origins():
@@ -110,6 +119,35 @@ def _send_password_reset_email(email: str, token: str) -> None:
         "We received a request to reset your FLEXY AI password.\n\n"
         f"Use this one-time link within 30 minutes: {app_url}/reset-password?token={token}\n\n"
         "If you did not request this, you can ignore this email."
+    )
+    with smtplib.SMTP(host, port, timeout=10) as server:
+        server.starttls()
+        if username:
+            server.login(username, password)
+        server.send_message(message)
+
+
+
+def _send_verification_email(email: str, token: str) -> None:
+    """Send a time-limited email verification link without logging its token."""
+    host = os.getenv("FLEXY_SMTP_HOST")
+    sender = os.getenv("FLEXY_SMTP_FROM")
+    app_url = os.getenv("FLEXY_PUBLIC_APP_URL", "").rstrip("/")
+    if not host or not sender:
+        raise RuntimeError("Email verification delivery is not configured.")
+    if not app_url.startswith("https://"):
+        raise RuntimeError("FLEXY_PUBLIC_APP_URL must be an HTTPS URL.")
+    port = int(os.getenv("FLEXY_SMTP_PORT", "587"))
+    username = os.getenv("FLEXY_SMTP_USER", "")
+    password = os.getenv("FLEXY_SMTP_PASSWORD", "")
+    message = EmailMessage()
+    message["Subject"] = "Verify your FLEXY AI email address"
+    message["From"] = sender
+    message["To"] = email
+    message.set_content(
+        "Confirm your FLEXY AI email address using this one-time link within 24 hours:\\n\\n"
+        f"{app_url}/verify-email?token={token}\\n\\n"
+        "If you did not create this account, you can ignore this email."
     )
     with smtplib.SMTP(host, port, timeout=10) as server:
         server.starttls()
@@ -250,6 +288,70 @@ def confirm_password_reset(payload: PasswordResetConfirm, request: Request):
     finally:
         db.close()
     return {"password_reset": True, "message": "Password updated. Please sign in again."}
+
+
+
+@router.post("/email-verification/request")
+def request_email_verification(payload: EmailVerificationRequest, request: Request):
+    _origin_check(request)
+    email = payload.email.strip().casefold()
+    db = storage.connect()
+    token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    recipient = None
+    try:
+        user = db.execute(
+            "SELECT id,email,email_verified_at FROM users WHERE email=? AND is_active=1", (email,)
+        ).fetchone()
+        if user and not user["email_verified_at"]:
+            now = int(time.time())
+            db.execute(
+                "UPDATE email_verification_tokens SET used_at=? WHERE user_id=? AND used_at IS NULL",
+                (now, user["id"]),
+            )
+            db.execute(
+                "INSERT INTO email_verification_tokens(token_hash,user_id,expires_at) VALUES(?,?,?)",
+                (token_hash, user["id"], now + VERIFY_TOKEN_TTL_SECONDS),
+            )
+            db.commit()
+            recipient = user["email"]
+    finally:
+        db.close()
+    if recipient:
+        try:
+            _send_verification_email(recipient, token)
+        except Exception:
+            _logger.exception("Email verification message could not be delivered")
+    return {"message": "If the account needs verification, instructions will be sent to its email address."}
+
+
+@router.post("/email-verification/confirm")
+def confirm_email_verification(payload: EmailVerificationConfirm, request: Request):
+    _origin_check(request)
+    token_hash = hashlib.sha256(payload.token.encode("utf-8")).hexdigest()
+    now = int(time.time())
+    db = storage.connect()
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute("""
+            SELECT user_id FROM email_verification_tokens
+            WHERE token_hash=? AND used_at IS NULL AND expires_at>?
+        """, (token_hash, now)).fetchone()
+        if row is None:
+            db.rollback()
+            raise HTTPException(400, "This verification link is invalid or has expired.")
+        db.execute(
+            "UPDATE users SET email_verified_at=CURRENT_TIMESTAMP WHERE id=? AND is_active=1",
+            (row["user_id"],),
+        )
+        db.execute(
+            "UPDATE email_verification_tokens SET used_at=? WHERE user_id=? AND used_at IS NULL",
+            (now, row["user_id"]),
+        )
+        db.commit()
+    finally:
+        db.close()
+    return {"email_verified": True, "message": "Email address verified."}
 
 
 @router.get("/me")
