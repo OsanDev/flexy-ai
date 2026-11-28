@@ -187,6 +187,19 @@ try {
   ]);
   if (storyMatches.length !== 2 || storyMatches[0].timestamp !== 4.5 || storyMatches[0].confidence !== "strong" || !storyMatches[0].matchedTerms.includes("storm")) throw new Error(`Story-to-footage matching failed to explain its best semantic match: ${JSON.stringify(storyMatches)}`);
   if (storyMatches[1].confidence !== "weak" || storyMatches[1].score !== 0) throw new Error("Story-to-footage matching overstated a scene with no shared wording");
+  const distinctBeatMatches = matchStoryBeatsToFootage(
+    [
+      { id: "beat-one", title: "Storm runner", purpose: "runner storm" },
+      { id: "beat-two", title: "Storm runner", purpose: "runner storm" },
+    ],
+    [
+      { timestamp: 1, description: "A runner in a storm", objects: ["runner", "storm"], actions: ["running"], available: true, assetId: "same", assetName: "same.mp4" },
+      { timestamp: 5, description: "A runner in storm clouds", objects: ["runner", "storm"], actions: ["running"], available: true, assetId: "same", assetName: "same.mp4" },
+    ],
+  );
+  if (distinctBeatMatches[0].timestamp === distinctBeatMatches[1].timestamp) {
+    throw new Error("One source scene was assigned to multiple story beats instead of reserving a distinct scene");
+  }
   const crossAssetMatches = matchStoryBeatsToFootage(
     [{ id: "cross-asset", title: "Storm runner", purpose: "runner in storm" }],
     [
