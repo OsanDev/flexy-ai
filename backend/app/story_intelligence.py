@@ -9,7 +9,7 @@ import re
 from typing import Any
 
 _SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
-_CTA_TERMS = ("subscribe", "follow", "comment", "share", "try it", "join us", "visit", "learn more")
+_CTA_TERMS = ("subscribe", "follow for more", "follow me", "follow us", "follow our", "comment", "share", "try it", "join us", "visit", "learn more")
 _PAYOFF_TERMS = ("because", "therefore", "finally", "result", "discover", "realize", "solution", "lesson")
 _CONTEXT_TERMS = ("today", "first", "before", "when", "started", "begin", "background", "story")
 
