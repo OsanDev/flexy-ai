@@ -180,6 +180,7 @@ class EditRequest(BaseModel):
     project: dict[str, Any] = Field(default_factory=dict)
     assets: list[dict[str, Any]] = Field(default_factory=list)
     transcript: str = Field(default="", max_length=12000)
+    transcript_segments: list[dict[str, Any]] = Field(default_factory=list, max_length=5000)
 
 class RenderRequest(BaseModel):
     graph: dict[str, Any]
@@ -976,6 +977,9 @@ def plan_edit(request: EditRequest, http_request: Request, user=Depends(current_
         safe_assets.append({"id": asset_id, "type": kind, "duration": duration,
                             "filename": str(asset.get("filename", ""))[:180]})
     plan = build_edit_plan(request.instruction, safe_assets, project, request.transcript)
+    if request.transcript_segments:
+        from .story_intelligence import build_story_structure
+        plan["story_structure"] = build_story_structure(request.instruction, safe_assets, request.transcript, request.transcript_segments)
     plan["message"] = "Edit plan generated. Review suggestions before applying any timeline changes."
     return plan
 
