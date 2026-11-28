@@ -281,8 +281,11 @@ export function VisualMediaInspector({ assets, projectId, storyBeats = [], onCre
           </article>;
         })}
         {onAddStorySequence && <div className="visual-story-sequence" aria-label="Story sequence storyboard preview">
-          <strong>Proposed story sequence · {sequence.length} of {storyBeats.length} beats</strong>
-          <small>Strong and possible wording matches are arranged in story-beat order. Each source shot is capped at 3 seconds and checked against the known media duration. Review before adding.</small>
+          <strong>Proposed story sequence · {sequence.length - removedStoryBeats.filter((id) => sequence.some((item) => item.match.beatId === id)).length} of {storyBeats.length} beats</strong>
+          <small>Estimated sequence length: {sequence.filter(({ match }) => !removedStoryBeats.includes(match.beatId)).reduce((total, item) => {
+            const remaining = item.asset.duration == null ? 3 : Math.max(0, item.asset.duration - item.match.timestamp);
+            return total + Math.min(remaining, Math.max(0.5, storySequenceDurations[item.match.beatId] ?? item.duration));
+          }, 0).toFixed(1)}s · Strong and possible wording matches are arranged in story-beat order. Review before adding.</small>
           {sequence
             .filter(({ match }) => !removedStoryBeats.includes(match.beatId))
             .sort((a, b) => {
@@ -306,6 +309,12 @@ export function VisualMediaInspector({ assets, projectId, storyBeats = [], onCre
                   ? <img className="visual-storyboard-thumbnail" src={storyboardFrame.thumbnailUrl} alt={`Proposed shot for ${match.beatTitle} from ${asset.filename}`} loading="lazy" />
                   : <div className="visual-storyboard-thumbnail-placeholder">No storyboard thumbnail available</div>}
                 <small>{asset.filename} · source {match.timestamp.toFixed(1)}s · {match.confidence} wording match</small>
+                <div className="visual-shot-actions">
+                  <button type="button" onClick={() => void previewShot(asset, match.timestamp)}
+                    disabled={framePreviewBusy === `${asset.id}:${match.timestamp}`}>
+                    {framePreviewBusy === `${asset.id}:${match.timestamp}` ? "Loading source frame…" : "Preview this shot"}
+                  </button>
+                </div>
                 <label>Shot duration
                   <input aria-label={`Duration for ${match.beatTitle}`} type="number" min="0.5" max={remaining} step="0.1"
                     value={shotDuration} onChange={(event) => {
