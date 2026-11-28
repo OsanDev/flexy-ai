@@ -61,3 +61,51 @@ def test_email_verification_request_is_generic_and_checks_origin(tmp_path, monke
                          json={"email": "unknown@example.com"},
                          headers={"origin": "https://untrusted.example"})
     assert denied.status_code == 403
+
+
+def test_verified_account_can_sign_in_and_verification_token_cannot_be_reused(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    credentials = {"email": "verified@example.com", "password": "a-long-secure-password"}
+    assert client.post("/api/auth/register", json=credentials, headers=_headers()).status_code == 201
+
+    delivered = {}
+    monkeypatch.setattr(auth_api, "_send_verification_email",
+                        lambda email, token: delivered.update(email=email, token=token))
+    assert client.post("/api/auth/email-verification/request",
+                       json={"email": credentials["email"]}, headers=_headers()).status_code == 200
+
+    confirmed = client.post("/api/auth/email-verification/confirm",
+                            json={"token": delivered["token"]}, headers=_headers())
+    assert confirmed.status_code == 200
+    assert client.post("/api/auth/login", json=credentials, headers=_headers()).status_code == 200
+    assert client.get("/api/auth/me").status_code == 200
+
+    reused = client.post("/api/auth/email-verification/confirm",
+                         json={"token": delivered["token"]}, headers=_headers())
+    assert reused.status_code == 400
+
+
+def test_expired_email_verification_token_is_rejected(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    credentials = {"email": "expired@example.com", "password": "a-long-secure-password"}
+    assert client.post("/api/auth/register", json=credentials, headers=_headers()).status_code == 201
+
+    delivered = {}
+    monkeypatch.setattr(auth_api, "_send_verification_email",
+                        lambda email, token: delivered.update(email=email, token=token))
+    assert client.post("/api/auth/email-verification/request",
+                       json={"email": credentials["email"]}, headers=_headers()).status_code == 200
+
+    import hashlib
+    token_hash = hashlib.sha256(delivered["token"].encode("utf-8")).hexdigest()
+    with storage.connect() as db:
+        db.execute("UPDATE email_verification_tokens SET expires_at=0 WHERE token_hash=?", (token_hash,))
+        db.commit()
+
+    expired = client.post("/api/auth/email-verification/confirm",
+                          json={"token": delivered["token"]}, headers=_headers())
+    assert expired.status_code == 400
+    with storage.connect() as db:
+        user = db.execute("SELECT email_verified_at FROM users WHERE email=?",
+                          (credentials["email"],)).fetchone()
+    assert user["email_verified_at"] is None
