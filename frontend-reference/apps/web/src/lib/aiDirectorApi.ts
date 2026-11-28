@@ -7,8 +7,8 @@ function csrfToken(): string {
 }
 
 export interface DirectorSuggestion { kind: string; title: string; detail: string; }
-export interface StoryBeat { id: string; role: string; title: string; purpose: string; evidence: string; source: string; }
-export interface StoryStructure { mode: "transcript_guided" | "outline_only"; brief: string; visual_asset_count: number; beats: StoryBeat[]; notes: string[]; notice: string; }
+export interface StoryBeat { id: string; role: string; title: string; purpose: string; evidence: string; source: string; start?: number; end?: number; }
+export interface StoryStructure { mode: "transcript_guided" | "transcript_timed" | "outline_only"; brief: string; visual_asset_count: number; beats: StoryBeat[]; notes: string[]; notice: string; }
 export interface DirectorPlan {
   provider: string; model?: string; summary: string; suggestions: DirectorSuggestion[];
   warnings: string[]; story_structure?: StoryStructure; aspect_ratio: { id: string; label: string; width: number; height: number };
@@ -18,14 +18,14 @@ export interface DirectorPlan {
 
 export const aiDirectorApi = {
   async plan(input: {
-    projectId: string; instruction: string; project: Record<string, unknown>;
+    projectId: string; instruction: string; project: Record<string, unknown>; transcript?: string; transcriptSegments?: Array<{start:number;end:number;text:string}>;
     assets: Array<{id:string;filename:string;mime_type:string;duration:number|null}>;
   }): Promise<DirectorPlan> {
     const response = await fetch(`${API}/api/assistant/plan`, {
       method: "POST", credentials: "include",
       headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken() },
       body: JSON.stringify({ project_id: input.projectId, instruction: input.instruction,
-        project: input.project, assets: input.assets }),
+        project: input.project, assets: input.assets, transcript: input.transcript ?? "", transcript_segments: input.transcriptSegments ?? [] }),
     });
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) {
