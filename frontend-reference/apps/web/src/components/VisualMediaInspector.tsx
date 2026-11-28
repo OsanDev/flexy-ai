@@ -33,6 +33,9 @@ export function VisualMediaInspector({ assets, projectId, storyBeats = [], onCre
   const [framePreview, setFramePreview] = useState<{ assetId: string; timestamp: number; url: string } | null>(null);
   const [framePreviewBusy, setFramePreviewBusy] = useState<string | null>(null);
   const [visualWeight, setVisualWeight] = useState(25);
+  const [storySequenceOrder, setStorySequenceOrder] = useState<string[]>([]);
+  const [storySequenceDurations, setStorySequenceDurations] = useState<Record<string, number>>({});
+  const [removedStoryBeats, setRemovedStoryBeats] = useState<string[]>([]);
   const storyboardUrls = useRef<string[]>([]);
 
   useEffect(() => () => {
@@ -279,12 +282,50 @@ export function VisualMediaInspector({ assets, projectId, storyBeats = [], onCre
         {onAddStorySequence && <div className="visual-story-sequence">
           <strong>Proposed story sequence · {sequence.length} of {storyBeats.length} beats</strong>
           <small>Strong and possible wording matches are arranged in story-beat order. Each source shot is capped at 3 seconds and checked against the known media duration. Review before adding.</small>
-          {sequence.map(({ match, asset, duration }, index) => <article key={match.beatId}>
-            <b>{index + 1}. {match.beatTitle}</b>
-            <small>{asset.filename} · source {match.timestamp.toFixed(1)}s · {duration.toFixed(1)}s · {match.confidence} match</small>
-          </article>)}
-          <button type="button" disabled={!sequence.length} onClick={() => onAddStorySequence(sequence.map(({ asset, match, duration }) => ({ asset, sourceStart: match.timestamp, duration })))}>
-            Add approved sequence to timeline
+          {sequence
+            .filter(({ match }) => !removedStoryBeats.includes(match.beatId))
+            .sort((a, b) => {
+              const ai = storySequenceOrder.indexOf(a.match.beatId);
+              const bi = storySequenceOrder.indexOf(b.match.beatId);
+              return (ai < 0 ? sequence.findIndex((item) => item.match.beatId === a.match.beatId) : ai)
+                - (bi < 0 ? sequence.findIndex((item) => item.match.beatId === b.match.beatId) : bi);
+            })
+            .map(({ match, asset, duration }, index, ordered) => {
+              const remaining = asset.duration == null ? 3 : Math.max(0, asset.duration - match.timestamp);
+              const shotDuration = Math.min(remaining, Math.max(0.5, storySequenceDurations[match.beatId] ?? duration));
+              return <article key={match.beatId}>
+                <b>{index + 1}. {match.beatTitle}</b>
+                <small>{asset.filename} · source {match.timestamp.toFixed(1)}s · {match.confidence} wording match</small>
+                <label>Shot duration
+                  <input aria-label={`Duration for ${match.beatTitle}`} type="number" min="0.5" max={remaining} step="0.1"
+                    value={shotDuration} onChange={(event) => {
+                      const value = Number(event.target.value);
+                      if (Number.isFinite(value)) setStorySequenceDurations((current) => ({ ...current, [match.beatId]: Math.min(remaining, Math.max(0.5, value)) }));
+                    }} />
+                </label>
+                <div className="visual-shot-actions">
+                  <button type="button" disabled={index === 0} onClick={() => setStorySequenceOrder(ordered.map((item) => item.match.beatId).map((id, position, ids) => position === index ? ids[index - 1] : position === index - 1 ? ids[index] : id))}>Move up</button>
+                  <button type="button" disabled={index === ordered.length - 1} onClick={() => setStorySequenceOrder(ordered.map((item) => item.match.beatId).map((id, position, ids) => position === index ? ids[index + 1] : position === index + 1 ? ids[index] : id))}>Move down</button>
+                  <button type="button" onClick={() => setRemovedStoryBeats((current) => [...current, match.beatId])}>Remove</button>
+                </div>
+              </article>;
+            })}
+          <button type="button" disabled={!sequence.some(({ match }) => !removedStoryBeats.includes(match.beatId))} onClick={() => {
+            const approved = sequence
+              .filter(({ match }) => !removedStoryBeats.includes(match.beatId))
+              .sort((a, b) => {
+                const ai = storySequenceOrder.indexOf(a.match.beatId);
+                const bi = storySequenceOrder.indexOf(b.match.beatId);
+                return (ai < 0 ? sequence.findIndex((item) => item.match.beatId === a.match.beatId) : ai)
+                  - (bi < 0 ? sequence.findIndex((item) => item.match.beatId === b.match.beatId) : bi);
+              })
+              .map(({ asset, match, duration }) => {
+                const remaining = asset.duration == null ? 3 : Math.max(0, asset.duration - match.timestamp);
+                return { asset, sourceStart: match.timestamp, duration: Math.min(remaining, Math.max(0.5, storySequenceDurations[match.beatId] ?? duration)) };
+              });
+            onAddStorySequence(approved);
+          }}>
+            Add reviewed sequence to timeline
           </button>
           {sequence.length < storyBeats.length && <small>Some beats need stronger scene evidence or a storyboard before they can be included. No clips are added automatically.</small>}
         </div>}
