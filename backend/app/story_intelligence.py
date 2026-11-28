@@ -25,17 +25,40 @@ def _role_for(index: int, total: int, sentence: str) -> tuple[str, str]:
         return "context", "Give viewers the context they need to follow the story."
     return "build", "Develop the idea with the next useful detail or supporting moment."
 
-def build_story_structure(instruction: str, assets: list[dict[str, Any]] | None = None, transcript: str = "") -> dict[str, Any]:
+def build_story_structure(instruction: str, assets: list[dict[str, Any]] | None = None, transcript: str = "", transcript_segments: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Return a bounded narrative outline based only on the brief and supplied transcript."""
     assets = assets or []
-    sentences = [part.strip() for part in _SENTENCE_SPLIT.split(transcript.strip()) if part.strip()][:6]
+    timed = []
+    for segment in (transcript_segments or [])[:5000]:
+        if not isinstance(segment, dict):
+            continue
+        text = str(segment.get("text", "")).strip()
+        try:
+            start, end = float(segment.get("start")), float(segment.get("end"))
+        except (TypeError, ValueError):
+            continue
+        if text and 0 <= start < end <= 86400:
+            timed.append({"text": text[:240], "start": round(start, 3), "end": round(end, 3)})
+    groups = []
+    for segment in timed:
+        if groups and segment["start"] - groups[-1]["end"] <= 1.25 and len(groups[-1]["text"]) + len(segment["text"]) < 420:
+            groups[-1]["text"] += " " + segment["text"]
+            groups[-1]["end"] = segment["end"]
+        else:
+            groups.append(dict(segment))
+    ranges = groups[:6]
+    sentences = [item["text"] for item in ranges] if ranges else [part.strip() for part in _SENTENCE_SPLIT.split(transcript.strip()) if part.strip()][:6]
     if sentences:
         beats = []
         for index, sentence in enumerate(sentences):
             role, purpose = _role_for(index, len(sentences), sentence)
-            beats.append({"id": f"beat-{index + 1}", "role": role, "title": role.replace("_", " ").title(),
-                "purpose": purpose, "evidence": sentence[:240], "source": "supplied_transcript"})
-        mode = "transcript_guided"
+            beat = {"id": f"beat-{index + 1}", "role": role, "title": role.replace("_", " ").title(),
+                "purpose": purpose, "evidence": sentence[:240], "source": "supplied_transcript"}
+            if ranges:
+                beat["start"] = ranges[index]["start"]
+                beat["end"] = ranges[index]["end"]
+            beats.append(beat)
+        mode = "transcript_timed" if ranges else "transcript_guided"
         notes = ["Story beats are organized from the supplied transcript, not from visual scene recognition."]
     else:
         beats = [
