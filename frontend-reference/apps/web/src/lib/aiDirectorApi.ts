@@ -7,9 +7,11 @@ function csrfToken(): string {
 }
 
 export interface DirectorSuggestion { kind: string; title: string; detail: string; }
+export interface StoryBeat { id: string; role: string; title: string; purpose: string; evidence: string; source: string; }
+export interface StoryStructure { mode: "transcript_guided" | "outline_only"; brief: string; visual_asset_count: number; beats: StoryBeat[]; notes: string[]; notice: string; }
 export interface DirectorPlan {
   provider: string; model?: string; summary: string; suggestions: DirectorSuggestion[];
-  warnings: string[]; aspect_ratio: { id: string; label: string; width: number; height: number };
+  warnings: string[]; story_structure?: StoryStructure; aspect_ratio: { id: string; label: string; width: number; height: number };
   asset_summary: { video: number; audio: number; image: number };
   timeline_draft?: { clips?: unknown; audio_clips?: unknown; warnings?: unknown }; message: string;
 }
