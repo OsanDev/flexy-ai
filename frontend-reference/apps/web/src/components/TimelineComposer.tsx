@@ -20,6 +20,7 @@ import { projectBeatMarkers } from "../lib/beatMarkers";
 import { proposeMusicTransitions } from "../lib/musicTransitionIntelligence";
 import { buildSpeechCaptionCues } from "../lib/speechCaptionLayout";
 import { VisualMediaInspector } from "./VisualMediaInspector";
+import { buildStorySequenceDraft } from "../lib/storySequenceDraft";
 import {
   buildRenderGraph, getTimelineDuration, validateTimelineDocument,
   type TimelineDocument, type CaptionStyle, type SavedCaptionPreset,
@@ -1222,20 +1223,7 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
           setPlayhead(clip.timelineStart);
         }}
         onAddStorySequence={(shots) => {
-          let cursor = getTimelineDuration(doc);
-          const stamp = Date.now();
-          const additions = shots.flatMap(({ asset, sourceStart, duration, transition }, index) => {
-            if (!asset.mime_type.startsWith("video/") || !Number.isFinite(sourceStart) || !Number.isFinite(duration) || sourceStart < 0 || duration < 0.5) return [];
-            const safeDuration = asset.duration == null ? Math.min(3, duration) : Math.min(duration, asset.duration - sourceStart);
-            if (safeDuration < 0.5 || (asset.duration != null && sourceStart + safeDuration > asset.duration + 0.001)) return [];
-            const clip = {
-              id: `story-sequence-${stamp}-${index}`, mediaId: asset.id,
-              sourceStart, duration: safeDuration, timelineStart: cursor,
-              trackIndex: 0, transition: transition === "fade" ? "fade" as const : "none" as const,
-            };
-            cursor += safeDuration;
-            return [clip];
-          });
+          const additions = buildStorySequenceDraft(shots, getTimelineDuration(doc), `story-sequence-${Date.now()}`);
           if (!additions.length) return;
           update({ ...doc, videoClips: [...doc.videoClips, ...additions] });
           setSelectedClip({ id: additions[0].id, type: "video" });
