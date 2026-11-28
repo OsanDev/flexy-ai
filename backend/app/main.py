@@ -80,6 +80,7 @@ async def fail_closed_unintegrated_routes(request, call_next):
             and path not in {
                 "/api/auth/login", "/api/auth/register",
                 "/api/auth/password-reset/request", "/api/auth/password-reset/confirm",
+                "/api/auth/email-verification/request", "/api/auth/email-verification/confirm",
             }
             and request.headers.get("origin")
             and request.cookies.get("flexy_session")):
