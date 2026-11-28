@@ -65,7 +65,7 @@ export function matchStoryBeatsToFootage(
       const score = Math.round(Math.min(100, coverage * 75 + overlap * 25));
       return { scene, matchedTerms, score };
     }).sort((a, b) => b.score - a.score || a.scene.timestamp - b.scene.timestamp);
-    const best = candidates.find(({ scene }) => !reservedScenes.has(`${scene.assetId ?? ""}:${scene.timestamp}`)) ?? candidates[0];
+    const best = candidates.find(({ scene }) => !reservedScenes.has(`${scene.assetId ?? ""}:${scene.timestamp}`));
     if (best && best.score >= 8) reservedScenes.add(`${best.scene.assetId ?? ""}:${best.scene.timestamp}`);
     if (!best || best.score < 8) {
       return {
