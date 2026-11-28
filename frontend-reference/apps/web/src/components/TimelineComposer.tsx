@@ -1231,7 +1231,7 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
             const clip = {
               id: `story-sequence-${stamp}-${index}`, mediaId: asset.id,
               sourceStart, duration: safeDuration, timelineStart: cursor,
-              trackIndex: 0, transition: "none" as const,
+              trackIndex: 0, transition: transition === "fade" ? "fade" as const : "none" as const,
             };
             cursor += safeDuration;
             return [clip];
