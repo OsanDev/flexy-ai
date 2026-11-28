@@ -59,10 +59,11 @@ export default function App() {
   const [resetPassword, setResetPassword] = useState("");
   const [resetNotice, setResetNotice] = useState("");
   const [resetError, setResetError] = useState("");
-  const [authView, setAuthView] = useState<"login" | "forgot" | "reset">(
-    new URLSearchParams(window.location.search).has("token") ? "reset" : "login"
+  const [authView, setAuthView] = useState<"login" | "forgot" | "reset" | "verify">(
+    new URLSearchParams(window.location.search).has("token") ? (window.location.pathname.includes("verify-email") ? "verify" : "reset") : "login"
   );
   const resetToken = new URLSearchParams(window.location.search).get("token") ?? "";
+  const verificationToken = authView === "verify" ? resetToken : "";
   const [signedIn, setSignedIn] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
   const [authUnavailable, setAuthUnavailable] = useState(false);
@@ -205,6 +206,7 @@ export default function App() {
     setError("");
     try {
       const result = await authRequest(mode, email, password);
+      if (result.verification_required) { setResetEmail(result.email); setAuthView("verify"); setResetNotice(result.message ?? "Check your email for a verification link."); return; }
       setAccount(result.email);
       setAccountId(result.id);
       setSignedIn(true);
