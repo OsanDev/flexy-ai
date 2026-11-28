@@ -1011,6 +1011,8 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
         instruction: trimmed,
         project: { ...projectContext, timeline_document: doc },
         assets: assets.map(({ id, filename, mime_type, duration }) => ({ id, filename, mime_type, duration })),
+        transcript: transcription?.text ?? "",
+        transcriptSegments: transcription?.segments?.map(({ start, end, text }) => ({ start, end, text })) ?? [],
       });
       setDirectorPlan(plan);
       try {
@@ -1164,9 +1166,10 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
           <p>{directorPlan.summary}</p>
           <ul>{directorPlan.suggestions.map((item, index) => <li key={`${item.kind}-${index}`}><strong>{item.title}</strong><span>{item.detail}</span></li>)}</ul>
           {directorPlan.story_structure && <section className="story-structure" aria-label="Story Intelligence outline">
-            <div className="director-result-heading"><strong>Story Intelligence</strong><span>{directorPlan.story_structure.mode === "transcript_guided" ? "Transcript-guided" : "Creative outline"}</span></div>
+            <div className="director-result-heading"><strong>Story Intelligence</strong><span>{directorPlan.story_structure.mode === "transcript_timed" ? "Timed transcript" : directorPlan.story_structure.mode === "transcript_guided" ? "Transcript-guided" : "Creative outline"}</span></div>
             <ol>{directorPlan.story_structure.beats.map((beat) => <li key={beat.id}>
               <strong>{beat.title}</strong><span>{beat.purpose}</span>
+              {typeof beat.start === "number" && typeof beat.end === "number" && <small>{beat.start.toFixed(2)}s to {beat.end.toFixed(2)}s</small>}
               {beat.evidence && <q>{beat.evidence}</q>}
             </li>)}</ol>
             {directorPlan.story_structure.notes.map((note, index) => <small key={`story-note-${index}`}>{note}</small>)}
