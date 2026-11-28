@@ -97,6 +97,8 @@ async def fail_closed_unintegrated_routes(request, call_next):
 
     allowed = (
         path == "/api/health"
+        or (path == "/api/referrals/me" and method == "GET")
+        or (path == "/api/referrals/claim" and method == "POST")
         or path.startswith("/api/auth/")
         or (path == "/api/projects" and method in {"GET", "POST"})
         or (path.startswith("/api/projects/") and method == "GET" and path.count("/") == 3)
