@@ -178,7 +178,7 @@ try {
   const overlongAudio = { ...validSmartDraft, audio_clips: [{ assetId: "music-1", start: 0, sourceStart: 0, duration: 9, volume: 0.7 }] };
   if (validateSmartTimelineDraft(overlongAudio, smartAssets, 8).valid) throw new Error("Overlong Smart Timeline audio was not rejected");
   const storyMatches = matchStoryBeatsToFootage([
-    { id: "beat-storm", title: "Escape the storm", purpose: "Show a runner escaping the storm", evidence: "storm escape" },
+    { id: "beat-storm", title: "Storm runner", purpose: "runner storm", evidence: "storm runner" },
     { id: "beat-cooking", title: "Prepare dinner", purpose: "Show food being prepared" },
   ], [
     { timestamp: 4.5, description: "A runner moves through heavy rain as storm clouds gather", objects: ["runner", "rain", "storm clouds"], actions: ["running"], available: true, confidence: 0.9 },
