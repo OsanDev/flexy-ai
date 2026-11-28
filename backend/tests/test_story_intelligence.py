@@ -15,7 +15,7 @@ def test_without_transcript_returns_honest_outline_not_fake_scene_analysis():
     assert result["mode"] == "outline_only"
     assert [beat["role"] for beat in result["beats"]] == ["hook", "context", "build", "payoff", "call_to_action"]
     assert all(not beat["evidence"] for beat in result["beats"])
-    assert "not been visually interpreted" in result["notice"]
+    assert "No footage has been visually interpreted" in result["notice"]
 
 def test_story_structure_limits_transcript_to_six_beats():
     transcript = " ".join(f"Sentence {index}." for index in range(12))
