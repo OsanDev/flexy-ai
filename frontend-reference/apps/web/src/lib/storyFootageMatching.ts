@@ -69,7 +69,7 @@ export function matchStoryBeatsToFootage(
         score: best?.score ?? 0,
         confidence: "weak" as const,
         matchedTerms: best?.matchedTerms ?? [],
-        reason: "No clear semantic match was found. Review scenes manually or add more detailed scene descriptions.",
+        reason: "No clear wording match was found. Review scenes manually or add more detailed scene descriptions.",
       };
     }
     const confidence = best.score >= 45 ? "strong" : best.score >= 20 ? "possible" : "weak";
