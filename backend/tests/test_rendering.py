@@ -201,7 +201,7 @@ class RenderingValidationTests(unittest.TestCase):
                 {"stored_name": "overlay.mp4", "mime_type": "video/mp4"},
             ]
             result = validate_render_graph({"clips": [
-                {"media_id": "base", "duration": 4, "timeline_start": 2, "track_index": 1},
+                {"media_id": "base", "duration": 4, "timeline_start": 2, "track_index": 0},
                 {"media_id": "overlay", "duration": 2, "timeline_start": 3, "track_index": 0, "transition": "crossfade"},
             ]})
             self.assertEqual(result["video_duration"], 6)
@@ -209,6 +209,20 @@ class RenderingValidationTests(unittest.TestCase):
             self.assertEqual(result["clips"][1]["transition"], "crossfade")
             for name in ("base.mp4", "overlay.mp4"):
                 (media_dir / name).unlink()
+            media_dir.rmdir()
+
+    def test_rejects_crossfade_without_same_track_overlap(self):
+        from app.rendering import validate_render_graph
+        with patch("app.rendering.storage.get_media", return_value={"stored_name": "clip.mp4", "mime_type": "video/mp4"}), patch("app.rendering.storage.MEDIA_DIR", Path("/tmp/flexy-test-crossfade-invalid")):
+            media_dir = Path("/tmp/flexy-test-crossfade-invalid")
+            media_dir.mkdir(exist_ok=True)
+            (media_dir / "clip.mp4").write_bytes(b"video")
+            with self.assertRaisesRegex(RenderValidationError, "Crossfade requires an overlapping earlier clip"):
+                validate_render_graph({"clips": [
+                    {"media_id": "a", "duration": 2, "timeline_start": 0, "track_index": 0},
+                    {"media_id": "b", "duration": 2, "timeline_start": 2, "track_index": 0, "transition": "crossfade"},
+                ]})
+            (media_dir / "clip.mp4").unlink()
             media_dir.rmdir()
 
     def test_legacy_video_clips_without_timeline_start_remain_sequential(self):
