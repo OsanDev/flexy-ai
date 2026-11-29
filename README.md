@@ -3,7 +3,7 @@
 **FLEXY AI** is a browser-based, multi-track video-editing application in active development. The project combines a React + TypeScript + Vite editor with a Python + FastAPI backend and FFmpeg-based media processing.
 
 > **Current package:** `4.6.0` (integrated local-run release candidate)  
-> **Verification status:** The working branch passes backend tests (572 passed), real FFmpeg MP4 smoke tests, frontend TypeScript/timeline checks, the Vite production build, and both mocked and live Playwright browser workflows. The live browser workflow registers an account, uploads a real video, edits the timeline, renders through the backend, and verifies the downloaded MP4 container. This is a verified development build, not a public-production certification.
+> **Verification status:** The current release branch passes the backend suite (including real MP4 rendering, authentication rate-limit, and upload-storage safety tests), frontend TypeScript/timeline checks, Vite production build, Docker/NGINX integration, and Playwright mocked/live workflows. Playwright also verifies PWA metadata, service-worker activation, and offline app-shell loading. Production Railway deployments and API-proxy smoke tests have passed. This is a verified development build, not a public-production certification.
 
 > **Team walkthrough:** See [`docs/TEAM_DEMO_GUIDE_2026-11-27.md`](docs/TEAM_DEMO_GUIDE_2026-11-27.md) for a timed demo script, startup commands, verified checks, and release caveats.
 
@@ -76,7 +76,7 @@ Never put provider keys in frontend variables or commit them to source control.
 ## Requirements
 
 - Python 3.11 or newer (CI currently uses Python 3.12).
-- Node.js 20 or newer and npm.
+- Node.js 20 or newer and npm for web development. Android packaging uses Node.js 22 or newer.
 - FFmpeg and FFprobe available on `PATH` for media probing and MP4 rendering.
 - A modern browser for the editor.
 
@@ -148,6 +148,32 @@ FLEXY_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
 ```
 
 Do not use wildcard origins with credentialed session cookies.
+
+## Android and installable web app
+
+### Install the PWA on Android
+
+Open the [FLEXY AI editor](https://flexy-ai-frontend-production.up.railway.app) in Chrome on Android, open the browser menu, and choose **Install app** or **Add to Home screen**. The PWA caches the app shell and static assets. Accounts, projects, uploads, media, and rendering still require an internet connection; this is not offline video editing.
+
+### Android debug wrapper
+
+The repository includes a Capacitor 8 Android wrapper. It loads the hosted FLEXY AI web app inside an Android WebView, so the debug APK requires internet access and uses the same production account and API. It is an online wrapper for device testing, not a fully native editor.
+
+Capacitor 8 requires Node.js 22 or newer, Android Studio 2025.2.1 or newer, and an Android SDK. The GitHub Actions workflow `.github/workflows/android-debug-apk.yml` builds an unsigned debug APK and publishes it as the `flexy-ai-android-debug` artifact.
+
+For a local Android project:
+
+```bash
+cd frontend-reference/apps/web
+npm install --no-audit --no-fund
+npm run build
+npx cap add android
+npx cap sync android
+cd android
+./gradlew assembleDebug
+```
+
+The debug APK is not a Play Store release. A production Android release still needs a locally reviewed native project, physical-device testing, a signed release bundle, privacy/data-safety review, and store-policy checks.
 
 ## Backend configuration
 
@@ -233,13 +259,12 @@ This is a local development example. For persistent data, mount a durable volume
 
 ## Current limitations and release gates
 
-- Full React-aware TypeScript checking and the Vite production build have not been confirmed in the current development workspace because npm dependency installation was blocked by package-registry DNS/network availability.
-- The Playwright workflow uses mocked API responses; a live browser test from real upload through real MP4 download is still required.
+- Physical Android-device testing and a signed Android release bundle remain outstanding. The current Capacitor package is an online WebView debug wrapper.
 - The API uses a fail-closed route allowlist. Registered project, media, render, and assistant endpoints are enabled only when their handlers enforce authenticated ownership; unknown or unreviewed `/api/` paths return HTTP `503`. State-changing browser requests also pass the global CSRF guard, with explicit origin/CSRF checks retained on authentication and subtitle-export routes.
 - Optional AI features require valid server-side provider credentials and network access.
 - The project has not completed a production security, scalability, accessibility, or deployment review.
 
-Do not expose this development build to public users or store important source media in it until the release gates above are addressed. In particular, the current account flow does not include email verification, password reset, or abuse/rate-limit controls; the SQLite storage design is intended for a single-instance evaluation setup; and the editor footer explicitly identifies this as a development harness.
+Do not expose this development build to public users or store important source media in it until the release gates above are addressed. In particular, the current account flow does not include email verification or password reset; the SQLite storage design is intended for a single-instance evaluation setup; and the editor footer explicitly identifies this as a development harness.
 
 ## Continuous integration
 
@@ -247,7 +272,7 @@ Do not expose this development build to public users or store important source m
 
 1. Python compilation and the backend pytest suite, including real MP4 rendering.
 2. Frontend dependency installation, TypeScript checking, timeline-core tests, and Vite production build.
-3. Playwright Chromium workflow using mocked API responses.
+3. Docker Compose, NGINX TLS, authenticated API, project creation, and media-upload integration.\n4. Playwright Chromium workflows for mocked/live API editing, PWA installation metadata, service-worker activation, and offline app-shell loading.
 
 The workflow definition is included in this source package. Its presence does not mean a GitHub Actions run has passed. Check the repository's Actions tab for an actual run result.
 
