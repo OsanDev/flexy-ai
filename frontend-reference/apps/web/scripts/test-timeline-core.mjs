@@ -72,6 +72,14 @@ try {
     || crossfadeGraph.clips[1].transition !== "crossfade") {
     throw new Error("Story sequence crossfade overlap was not preserved in the render graph");
   }
+  const defaultCrossfadeDraft = buildStorySequenceDraft([
+    { asset: { id: "default-crossfade-a", mime_type: "video/mp4", duration: 6 }, sourceStart: 0, duration: 2, transition: "none" },
+    { asset: { id: "default-crossfade-b", mime_type: "video/mp4", duration: 6 }, sourceStart: 0, duration: 2, transition: "crossfade" },
+  ], 0, "default-crossfade");
+  if (defaultCrossfadeDraft.length !== 2 || defaultCrossfadeDraft[1].timelineStart !== 1.5
+    || defaultCrossfadeDraft[1].transition !== "crossfade") {
+    throw new Error(`Omitted crossfade duration should use the safe 0.5s default: ${JSON.stringify(defaultCrossfadeDraft)}`);
+  }
 
   if (buildStorySequenceDraft([], Number.NaN, "bad").length || buildStorySequenceDraft([], -1, "bad").length) throw new Error("Invalid timeline insertion positions must be rejected");
   const invalidIdentityShots = buildStorySequenceDraft([
