@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+import logging
 import shutil
 import os
 import mimetypes
@@ -202,30 +203,40 @@ class SubtitleExportRequest(BaseModel):
     format: str = Field(default="srt", pattern="^(srt|vtt)$")
     include_speaker_labels: bool = False
 
+def _check_storage_directory_writable(directory: Path) -> None:
+    """Verify a mounted storage directory accepts a temporary create/delete cycle."""
+    probe = directory / f".flexy-health-{uuid.uuid4().hex}.tmp"
+    descriptor = os.open(probe, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    try:
+        os.close(descriptor)
+    finally:
+        probe.unlink(missing_ok=True)
+
+
 @app.get("/api/health")
 def health():
-    """Readiness probe for the API, SQLite database, persistent storage and FFmpeg."""
+    """Readiness probe for the API, writable SQLite storage and FFmpeg."""
     database_available = False
     storage_available = False
     try:
         storage.ensure_dirs()
-        storage_available = (
-            storage.DATA_DIR.is_dir()
-            and storage.MEDIA_DIR.is_dir()
-            and storage.RENDER_DIR.is_dir()
-        )
+        for directory in (storage.DATA_DIR, storage.MEDIA_DIR, storage.RENDER_DIR):
+            if not directory.is_dir():
+                raise NotADirectoryError(str(directory))
+            _check_storage_directory_writable(directory)
+        storage_available = True
         with storage.connect() as db:
             db.execute("SELECT 1").fetchone()
         database_available = True
-    except (OSError, RuntimeError):
-        pass
     except Exception:
-        # Keep infrastructure details out of the public health response.
-        pass
+        # Keep infrastructure details out of the public response, but retain
+        # the traceback in private service logs to make failed probes diagnosable.
+        logging.getLogger(__name__).exception(
+            "FLEXY readiness probe failed while checking storage/database"
+        )
 
-    ffmpeg_available = shutil.which("ffmpeg") is not None
-    # The API's core media workflows require FFmpeg; report not-ready rather
-    # than accepting traffic that cannot probe, preview, or render media.
+    ffmpeg_path = shutil.which("ffmpeg")
+    ffmpeg_available = ffmpeg_path is not None
     ready = database_available and storage_available and ffmpeg_available
     payload = {
         "status": "ok" if ready else "not_ready",
@@ -236,6 +247,11 @@ def health():
         "ffmpeg_available": ffmpeg_available,
     }
     if not ready:
+        logging.getLogger(__name__).error(
+            "FLEXY readiness check not ready: database_available=%s "
+            "storage_available=%s ffmpeg_available=%s ffmpeg_path=%s",
+            database_available, storage_available, ffmpeg_available, ffmpeg_path,
+        )
         return Response(
             content=__import__("json").dumps(payload),
             status_code=503,
