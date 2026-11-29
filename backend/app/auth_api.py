@@ -13,6 +13,8 @@ COOKIE = "flexy_session"
 CSRF = "flexy_csrf"
 LOGIN_WINDOW_SECONDS = 15 * 60
 LOGIN_MAX_FAILURES = 5
+AUTH_ACTION_WINDOW_SECONDS = 60 * 60
+AUTH_ACTION_MAX_REQUESTS = 5
 RESET_TOKEN_TTL_SECONDS = 30 * 60
 VERIFY_TOKEN_TTL_SECONDS = 24 * 60 * 60
 _password_hasher = PasswordHasher()
@@ -98,6 +100,52 @@ def _reserve_login_attempt(db, key_hash: str, now: int) -> bool:
     """, (key_hash, now, LOGIN_WINDOW_SECONDS, LOGIN_WINDOW_SECONDS)).fetchone()
     db.commit()
     return int(row["failures"]) <= LOGIN_MAX_FAILURES
+
+
+def _reserve_auth_action(db, action: str, request: Request, email: str | None = None) -> bool:
+    """Apply atomic per-IP and per-address limits to email and account-creation actions."""
+    client_ip = request.client.host if request.client else "unknown"
+    scopes = [f"{action}:ip:{client_ip}"]
+    if email:
+        scopes.append(f"{action}:identity:{email.strip().casefold()}:{client_ip}")
+    now = int(time.time())
+    db.execute("""
+        CREATE TABLE IF NOT EXISTS auth_action_limits (
+            key_hash TEXT PRIMARY KEY,
+            requests INTEGER NOT NULL,
+            window_started INTEGER NOT NULL
+        )
+    """)
+    db.execute("BEGIN IMMEDIATE")
+    db.execute(
+        "DELETE FROM auth_action_limits WHERE window_started < ?",
+        (now - 2 * AUTH_ACTION_WINDOW_SECONDS,),
+    )
+    allowed = True
+    for scope in scopes:
+        key_hash = hashlib.sha256(scope.encode("utf-8")).hexdigest()
+        row = db.execute("""
+            INSERT INTO auth_action_limits(key_hash, requests, window_started)
+            VALUES(?, 1, ?)
+            ON CONFLICT(key_hash) DO UPDATE SET
+                requests = CASE
+                    WHEN excluded.window_started - auth_action_limits.window_started >= ?
+                    THEN 1 ELSE auth_action_limits.requests + 1
+                END,
+                window_started = CASE
+                    WHEN excluded.window_started - auth_action_limits.window_started >= ?
+                    THEN excluded.window_started ELSE auth_action_limits.window_started
+                END
+            RETURNING requests
+        """, (key_hash, now, AUTH_ACTION_WINDOW_SECONDS, AUTH_ACTION_WINDOW_SECONDS)).fetchone()
+        allowed = allowed and int(row["requests"]) <= AUTH_ACTION_MAX_REQUESTS
+    db.commit()
+    return allowed
+
+
+def _require_auth_action_capacity(db, action: str, request: Request, email: str | None = None) -> None:
+    if not _reserve_auth_action(db, action, request, email):
+        raise HTTPException(429, "Too many requests. Please try again later.")
 
 
 def _send_password_reset_email(email: str, token: str) -> None:
@@ -191,6 +239,7 @@ def register(payload: Credentials, request: Request, response: Response):
     _origin_check(request)
     db = storage.connect()
     try:
+        _require_auth_action_capacity(db, "register", request)
         user = create_user(db, payload.email, payload.password)
         from .referrals import attach_referral
         attach_referral(db, user.id, payload.referral_code)
@@ -241,6 +290,7 @@ def request_password_reset(payload: PasswordResetRequest, request: Request):
     token = secrets.token_urlsafe(32)
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
     try:
+        _require_auth_action_capacity(db, "password-reset", request, email)
         user = db.execute(
             "SELECT id,email FROM users WHERE email=? AND is_active=1", (email,)
         ).fetchone()
@@ -319,6 +369,7 @@ def request_email_verification(payload: EmailVerificationRequest, request: Reque
     token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
     recipient = None
     try:
+        _require_auth_action_capacity(db, "email-verification", request, email)
         user = db.execute(
             "SELECT id,email,email_verified_at FROM users WHERE email=? AND is_active=1", (email,)
         ).fetchone()
