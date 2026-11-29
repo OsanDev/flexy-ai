@@ -10,11 +10,16 @@
     "typecheck": "tsc --noEmit",
     "test:timeline": "node scripts/test-timeline-core.mjs",
     "test:e2e": "playwright test",
-    "doctor": "node scripts/check-environment.mjs"
+    "doctor": "node scripts/check-environment.mjs",
+    "android:add": "cap add android",
+    "android:sync": "cap sync android",
+    "android:open": "cap open android"
   },
   "dependencies": {
     "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "react-dom": "18.3.1",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/android": "8.6.3"
   },
   "devDependencies": {
     "@types/react": "18.3.18",
@@ -22,6 +27,7 @@
     "@vitejs/plugin-react": "4.3.4",
     "typescript": "5.7.3",
     "vite": "5.4.14",
-    "@playwright/test": "1.56.1"
+    "@playwright/test": "1.56.1",
+    "@capacitor/cli": "8.6.3"
   }
 }
