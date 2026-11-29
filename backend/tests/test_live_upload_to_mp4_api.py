@@ -29,12 +29,15 @@ def test_authenticated_upload_edit_render_and_mp4_download(tmp_path, monkeypatch
     storage.ensure_dirs()
     storage.init_db()
 
-    source = tmp_path / "source.mp4"
-    subprocess.run([
-        "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
-        "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=24:duration=1.2",
-        "-c:v", "libx264", "-pix_fmt", "yuv420p", str(source),
-    ], check=True, capture_output=True, timeout=30)
+    sources = []
+    for color in ("red", "blue"):
+        source = tmp_path / f"{color}.mp4"
+        subprocess.run([
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "lavfi", "-i", f"color=c={color}:s=720x720:r=24:d=2",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", str(source),
+        ], check=True, capture_output=True, timeout=30)
+        sources.append(source)
 
     with TestClient(main.app) as client:
         registered = client.post(
@@ -50,22 +53,30 @@ def test_authenticated_upload_edit_render_and_mp4_download(tmp_path, monkeypatch
 
         project_id = "live-export-project"
         created = client.post("/api/projects", json={
-            "name": "Live export integration", "project": {"id": project_id}, "expected_revision": 0,
+            "name": "Live crossfade export integration", "project": {"id": project_id}, "expected_revision": 0,
         })
         assert created.status_code == 200, created.text
 
-        uploaded = client.post(
-            f"/api/projects/{project_id}/media",
-            files={"file": ("source.mp4", source.read_bytes(), "video/mp4")},
-        )
-        assert uploaded.status_code == 200, uploaded.text
-        media = uploaded.json()
-        assert media["size_bytes"] > 1_000
-        assert media["duration"] > 1.0
+        uploaded_media = []
+        for source in sources:
+            uploaded = client.post(
+                f"/api/projects/{project_id}/media",
+                files={"file": (source.name, source.read_bytes(), "video/mp4")},
+            )
+            assert uploaded.status_code == 200, uploaded.text
+            media = uploaded.json()
+            assert media["size_bytes"] > 1_000
+            assert media["duration"] > 1.0
+            uploaded_media.append(media)
 
+        # This mirrors the editor's overlapping story-sequence graph:
+        # the incoming blue clip begins before the outgoing red clip ends.
         graph = {
-            "clips": [{"media_id": media["id"], "source_start": 0, "duration": 1.0, "timeline_start": 0}],
-            "audio_clips": [], "captions": [], "width": 1280, "height": 720,
+            "clips": [
+                {"media_id": uploaded_media[0]["id"], "source_start": 0, "duration": 1.5, "timeline_start": 0, "track_index": 0, "transition": "none"},
+                {"media_id": uploaded_media[1]["id"], "source_start": 0, "duration": 1.0, "timeline_start": 1.0, "track_index": 0, "transition": "crossfade"},
+            ],
+            "audio_clips": [], "captions": [], "width": 720, "height": 720,
             "frame_rate": 24, "video_bitrate": "2M",
         }
         preflight = client.post(f"/api/projects/{project_id}/render-preflight", json={"graph": graph})
@@ -82,7 +93,7 @@ def test_authenticated_upload_edit_render_and_mp4_download(tmp_path, monkeypatch
         downloaded = client.get(f"/api/renders/{render_id}/download")
         assert downloaded.status_code == 200, downloaded.text
         assert downloaded.headers["content-type"].startswith("video/mp4")
-        export_path = tmp_path / "downloaded.mp4"
+        export_path = tmp_path / "downloaded-crossfade.mp4"
         export_path.write_bytes(downloaded.content)
         probe = subprocess.run([
             "ffprobe", "-v", "error", "-show_entries",
@@ -92,6 +103,19 @@ def test_authenticated_upload_edit_render_and_mp4_download(tmp_path, monkeypatch
         report = json.loads(probe.stdout)
         video = next(stream for stream in report["streams"] if stream.get("codec_name"))
         assert video["codec_name"] == "h264"
-        assert (video["width"], video["height"]) == (1280, 720)
+        assert (video["width"], video["height"]) == (720, 720)
         assert video["r_frame_rate"] == "24/1"
         assert "mp4" in report["format"]["format_name"]
+
+        # Inspect a frame in the middle of the 0.5-second overlap. Both
+        # source colors must contribute to the actual downloaded export.
+        frame = subprocess.run([
+            "ffmpeg", "-hide_banner", "-loglevel", "error", "-ss", "1.25",
+            "-i", str(export_path), "-frames:v", "1", "-f", "rawvideo",
+            "-pix_fmt", "rgb24", "pipe:1",
+        ], check=True, capture_output=True, timeout=15).stdout
+        assert len(frame) == 720 * 720 * 3
+        red_value, green_value, blue_value = frame[(360 * 720 + 360) * 3:(360 * 720 + 360) * 3 + 3]
+        assert red_value > 60, (red_value, green_value, blue_value)
+        assert blue_value > 60, (red_value, green_value, blue_value)
+        assert green_value < 80, (red_value, green_value, blue_value)
