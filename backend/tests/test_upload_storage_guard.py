@@ -58,10 +58,8 @@ def test_upload_rejected_when_volume_has_no_safe_free_space(tmp_path, monkeypatc
 
     assert response.status_code == 507
     assert "storage is low" in response.json()["detail"].lower()
-    assert storage.list_project_media_for_owner(
-        storage.resolve_session(storage.connect(), client.cookies.get("flexy_session")).id,
-        "storage-guard-project",
-    ) == []
+    with storage.connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM media").fetchone()[0] == 0
     assert list(storage.MEDIA_DIR.iterdir()) == []
 
 
