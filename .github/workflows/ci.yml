@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: flexy-ci-${{ github.workflow }}-${{ github.ref }}
+  group: flexy-ci-${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 jobs:
