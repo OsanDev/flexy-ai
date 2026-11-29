@@ -167,7 +167,7 @@ try {
     if (!smartApiSource.includes(contract)) throw new Error(`Smart Timeline API contract is missing ${contract}`);
   }
   const inspectorSource = await import("node:fs/promises").then(({ readFile }) => readFile(join(root, "src/components/VisualMediaInspector.tsx"), "utf8"));
-  for (const contract of ["Transition into this shot", "storySequenceTransitions", 'option value="fade"', 'transition: storySequenceTransitions[match.beatId] ?? "none"', "Story sequence storyboard preview", "Sequence position", "storyboardFrame?.thumbnailUrl", "Estimated sequence length", "Preview this shot", "previewShot(asset, match.timestamp)"]) {
+  for (const contract of ["Transition into this shot", "storySequenceTransitions", 'option value="fade"', "Fade through black", "This fades the shot in and out through black. It is not an overlapping crossfade.", 'transition: storySequenceTransitions[match.beatId] ?? "none"', "Story sequence storyboard preview", "Sequence position", "storyboardFrame?.thumbnailUrl", "Estimated sequence length", "Preview this shot", "previewShot(asset, match.timestamp)"]) {
     if (!inspectorSource.includes(contract)) throw new Error(`Story sequence transition review is missing ${contract}`);
   }
   const composerSource = await import("node:fs/promises").then(({ readFile }) => readFile(join(root, "src/components/TimelineComposer.tsx"), "utf8"));
