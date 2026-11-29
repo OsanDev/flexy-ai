@@ -82,7 +82,7 @@ jobs:
         run: npm run build
 
   containers:
-    name: Docker Compose configuration and image builds
+    name: Docker Compose and reverse-proxy integration
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -97,6 +97,69 @@ jobs:
 
       - name: Build backend and frontend images
         run: docker compose build
+
+      - name: Validate production NGINX TLS configuration
+        run: |
+          image_id="$(docker compose images -q frontend | head -n 1)"
+          test -n "$image_id"
+          docker run --rm --entrypoint nginx "$image_id" -t
+
+      - name: Smoke-test proxied auth, project creation and media upload
+        run: |
+          set -euo pipefail
+          trap 'docker compose down -v' EXIT
+          docker compose up -d
+
+          for attempt in $(seq 1 60); do
+            if curl --silent --show-error --fail http://127.0.0.1:8080/api/health > /tmp/flexy-health.json; then
+              break
+            fi
+            sleep 2
+          done
+          python -c 'import json; assert json.load(open("/tmp/flexy-health.json"))["status"] == "ok"'
+
+          register_status="$(curl --silent --show-error --max-redirs 0 -o /tmp/flexy-register.json -w '%{http_code}' \
+            -c /tmp/flexy-cookies.txt \
+            -H 'Origin: http://127.0.0.1:8080' \
+            -H 'Content-Type: application/json' \
+            --data '{"email":"proxy-smoke@example.test","password":"Flexy-Proxy-Smoke-2026!"}' \
+            http://127.0.0.1:8080/api/auth/register)"
+          test "$register_status" = "201"
+
+          csrf_token="$(awk '$6 == "flexy_csrf" { print $7 }' /tmp/flexy-cookies.txt | tail -n 1)"
+          test -n "$csrf_token"
+          project_id="$(python -c 'import uuid; print(uuid.uuid4())')"
+          cat > /tmp/flexy-project.json <<EOF
+          {"name":"Proxy smoke test","project":{"id":"$project_id","assets":[],"tracks":[],"timeline_document":{"videoClips":[],"audioClips":[],"captions":[],"width":1920,"height":1080,"frameRate":30,"exportPreset":"1080p","videoBitrate":"12M","ducking":false}},"expected_revision":0}
+          EOF
+
+          project_status="$(curl --silent --show-error --max-redirs 0 -o /tmp/flexy-project-response.json -w '%{http_code}' \
+            -b /tmp/flexy-cookies.txt -c /tmp/flexy-cookies.txt \
+            -H 'Origin: http://127.0.0.1:8080' \
+            -H "X-CSRF-Token: $csrf_token" \
+            -H 'Content-Type: application/json' \
+            --data @/tmp/flexy-project.json \
+            http://127.0.0.1:8080/api/projects)"
+          test "$project_status" = "200"
+
+          docker compose exec -T backend ffmpeg -hide_banner -loglevel error \
+            -f lavfi -i color=c=black:s=160x90:r=24 -t 1 -c:v mpeg4 -pix_fmt yuv420p \
+            -y /tmp/flexy-proxy-smoke.mp4
+          docker compose cp backend:/tmp/flexy-proxy-smoke.mp4 /tmp/flexy-proxy-smoke.mp4
+
+          upload_status="$(curl --silent --show-error --max-redirs 0 -o /tmp/flexy-upload.json -w '%{http_code}' \
+            -b /tmp/flexy-cookies.txt -c /tmp/flexy-cookies.txt \
+            -H 'Origin: http://127.0.0.1:8080' \
+            -H "X-CSRF-Token: $csrf_token" \
+            -F 'file=@/tmp/flexy-proxy-smoke.mp4;type=video/mp4' \
+            "http://127.0.0.1:8080/api/projects/$project_id/media")"
+          test "$upload_status" = "200"
+          python -c 'import json; item=json.load(open("/tmp/flexy-upload.json")); assert item["mime_type"] == "video/mp4" and item["size_bytes"] > 0'
+
+          media_status="$(curl --silent --show-error --fail -b /tmp/flexy-cookies.txt \
+            "http://127.0.0.1:8080/api/projects/$project_id/media")"
+          python -c 'import json,sys; assert len(json.loads(sys.argv[1])["media"]) == 1' "$media_status"
+          docker compose exec -T backend sh -c 'test "$(find /data/media -type f | wc -l)" -ge 1'
 
   browser:
     name: Playwright browser workflow
