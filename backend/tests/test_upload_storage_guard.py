@@ -1,0 +1,85 @@
+from types import SimpleNamespace
+
+from fastapi.testclient import TestClient
+
+from app import storage
+from app import main as main_module
+from app.main import app
+
+
+ORIGIN = "http://localhost:5173"
+PASSWORD = "a-long-secure-password"
+
+
+def _client_with_project(tmp_path, monkeypatch):
+    data_dir = tmp_path / "data"
+    monkeypatch.setattr(storage, "DATA_DIR", data_dir)
+    monkeypatch.setattr(storage, "DB_PATH", data_dir / "flexy.sqlite3")
+    monkeypatch.setattr(storage, "MEDIA_DIR", data_dir / "media")
+    monkeypatch.setattr(storage, "RENDER_DIR", data_dir / "renders")
+    monkeypatch.setenv("FLEXY_COOKIE_SECURE", "false")
+    storage.init_db()
+
+    client = TestClient(app)
+    registered = client.post(
+        "/api/auth/register",
+        json={"email": "storage-guard@example.test", "password": PASSWORD},
+        headers={"origin": ORIGIN},
+    )
+    assert registered.status_code == 201
+    created = client.post(
+        "/api/projects",
+        json={"name": "Storage guard", "project": {"id": "storage-guard-project"}, "expected_revision": 0},
+        headers={
+            "origin": ORIGIN,
+            "x-csrf-token": client.cookies.get("flexy_csrf", ""),
+        },
+    )
+    assert created.status_code == 200
+    return client
+
+
+def test_upload_rejected_when_volume_has_no_safe_free_space(tmp_path, monkeypatch):
+    client = _client_with_project(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        main_module.shutil,
+        "disk_usage",
+        lambda _path: SimpleNamespace(total=500, used=480, free=20 * 1024 * 1024),
+    )
+
+    response = client.post(
+        "/api/projects/storage-guard-project/media",
+        files={"file": ("clip.mp4", b"not-written", "video/mp4")},
+        headers={
+            "origin": ORIGIN,
+            "x-csrf-token": client.cookies.get("flexy_csrf", ""),
+        },
+    )
+
+    assert response.status_code == 507
+    assert "storage is low" in response.json()["detail"].lower()
+    with storage.connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM media").fetchone()[0] == 0
+    assert list(storage.MEDIA_DIR.iterdir()) == []
+
+
+def test_upload_budget_preserves_reserved_volume_space(tmp_path, monkeypatch):
+    client = _client_with_project(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        main_module.shutil,
+        "disk_usage",
+        lambda _path: SimpleNamespace(total=500, used=435, free=65 * 1024 * 1024),
+    )
+
+    response = client.post(
+        "/api/projects/storage-guard-project/media",
+        files={"file": ("clip.mp4", b"x" * (2 * 1024 * 1024), "video/mp4")},
+        headers={
+            "origin": ORIGIN,
+            "x-csrf-token": client.cookies.get("flexy_csrf", ""),
+        },
+    )
+
+    assert response.status_code == 413
+    assert "storage safety limit" in response.json()["detail"].lower()
+    assert list(storage.MEDIA_DIR.iterdir()) == []
