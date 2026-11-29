@@ -11,7 +11,7 @@ type Props = {
   storyBeats?: StoryBeatInput[];
   onCreateEditPlan?: (instruction: string) => void;
   onAddShotToTimeline?: (asset: MediaAsset, sourceStart: number) => void;
-  onAddStorySequence?: (shots: Array<{ asset: MediaAsset; sourceStart: number; duration: number; transition: "none" | "fade" }>) => void;
+  onAddStorySequence?: (shots: Array<{ asset: MediaAsset; sourceStart: number; duration: number; transition: "none" | "fade" | "crossfade"; transitionDuration?: number }>) => void;
 };
 type InspectedAsset = { asset: MediaAsset; url: string | null; profile: VisualProfile | null; error?: string };
 type StoryboardScene = {
@@ -36,7 +36,8 @@ export function VisualMediaInspector({ assets, projectId, storyBeats = [], onCre
   const [storySequenceOrder, setStorySequenceOrder] = useState<string[]>([]);
   const [storySequenceDurations, setStorySequenceDurations] = useState<Record<string, number>>({});
   const [removedStoryBeats, setRemovedStoryBeats] = useState<string[]>([]);
-  const [storySequenceTransitions, setStorySequenceTransitions] = useState<Record<string, "none" | "fade">>({});
+  const [storySequenceTransitions, setStorySequenceTransitions] = useState<Record<string, "none" | "fade" | "crossfade">>({});
+  const [storySequenceTransitionDurations, setStorySequenceTransitionDurations] = useState<Record<string, number>>({});
   const storyboardUrls = useRef<string[]>([]);
 
   useEffect(() => () => {
@@ -324,12 +325,19 @@ export function VisualMediaInspector({ assets, projectId, storyBeats = [], onCre
                 </label>
                 <label>Transition into this shot
                   <select aria-label={`Transition into ${match.beatTitle}`} value={storySequenceTransitions[match.beatId] ?? "none"}
-                    onChange={(event) => setStorySequenceTransitions((current) => ({ ...current, [match.beatId]: event.target.value === "fade" ? "fade" : "none" }))}>
+                    onChange={(event) => setStorySequenceTransitions((current) => ({ ...current, [match.beatId]: event.target.value === "crossfade" ? "crossfade" : event.target.value === "fade" ? "fade" : "none" }))}>
                     <option value="none">Cut (recommended default)</option>
                     <option value="fade">Fade through black</option>
+                    <option value="crossfade">Overlapping crossfade</option>
                   </select>
                 </label>
-                <small>This fades the shot in and out through black. It is not an overlapping crossfade. Keep a clean cut when you want sharper pacing.</small>
+                {storySequenceTransitions[match.beatId] === "crossfade" && <label>Crossfade overlap
+                  <select aria-label={`Crossfade overlap for ${match.beatTitle}`} value={storySequenceTransitionDurations[match.beatId] ?? 0.5}
+                    onChange={(event) => setStorySequenceTransitionDurations((current) => ({ ...current, [match.beatId]: Number(event.target.value) }))}>
+                    <option value="0.25">0.25 seconds</option><option value="0.5">0.5 seconds</option><option value="0.75">0.75 seconds</option><option value="1">1 second</option><option value="1.5">1.5 seconds</option>
+                  </select>
+                </label>}
+                <small>Fade through black fades a shot in and out. Crossfade overlaps this shot with the previous shot on the same track.</small>
                 <div className="visual-shot-actions">
                   <button type="button" disabled={index === 0} onClick={() => setStorySequenceOrder(ordered.map((item) => item.match.beatId).map((id, position, ids) => position === index ? ids[index - 1] : position === index - 1 ? ids[index] : id))}>Move up</button>
                   <button type="button" disabled={index === ordered.length - 1} onClick={() => setStorySequenceOrder(ordered.map((item) => item.match.beatId).map((id, position, ids) => position === index ? ids[index + 1] : position === index + 1 ? ids[index] : id))}>Move down</button>
@@ -348,7 +356,7 @@ export function VisualMediaInspector({ assets, projectId, storyBeats = [], onCre
               })
               .map(({ asset, match, duration }) => {
                 const remaining = asset.duration == null ? 3 : Math.max(0, asset.duration - match.timestamp);
-                return { asset, sourceStart: match.timestamp, duration: Math.min(remaining, Math.max(0.5, storySequenceDurations[match.beatId] ?? duration)), transition: storySequenceTransitions[match.beatId] ?? "none" };
+                return { asset, sourceStart: match.timestamp, duration: Math.min(remaining, Math.max(0.5, storySequenceDurations[match.beatId] ?? duration)), transition: storySequenceTransitions[match.beatId] ?? "none", transitionDuration: storySequenceTransitionDurations[match.beatId] ?? 0.5 };
               });
             onAddStorySequence(approved);
           }}>
