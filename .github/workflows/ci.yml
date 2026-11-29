@@ -100,9 +100,7 @@ jobs:
 
       - name: Validate production NGINX TLS configuration
         run: |
-          image_id="$(docker compose images -q frontend | head -n 1)"
-          test -n "$image_id"
-          docker run --rm --entrypoint nginx "$image_id" -t
+          docker run --rm --entrypoint nginx flexy-ai-frontend:latest -t
 
       - name: Smoke-test proxied auth, project creation and media upload
         run: |
