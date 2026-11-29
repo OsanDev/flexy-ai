@@ -15,7 +15,7 @@ self.addEventListener("install", (event) => {
     const html = await response.text();
     const assets = Array.from(html.matchAll(/(?:src|href)=["']([^"']+)["']/g), (match) => match[1])
       .filter((asset) => asset.startsWith("/assets/"));
-    await cache.addAll([...CORE_ASSETS, ...assets]);
+    await cache.addAll([...new Set([...CORE_ASSETS, ...assets])]);
     await self.skipWaiting();
   })());
 });
