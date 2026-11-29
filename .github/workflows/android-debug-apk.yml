@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - "build/**"
+      - "mobile/**"
   pull_request:
     branches:
       - "build/**"
