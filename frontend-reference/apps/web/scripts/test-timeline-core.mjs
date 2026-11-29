@@ -57,6 +57,22 @@ try {
     throw new Error(`Approved story sequence was not preserved in the export graph: ${JSON.stringify(storyExportGraph.clips)}`);
   }
 
+  const crossfadeDraft = buildStorySequenceDraft([
+    { asset: { id: "crossfade-a", mime_type: "video/mp4", duration: 8 }, sourceStart: 0, duration: 3, transition: "none" },
+    { asset: { id: "crossfade-b", mime_type: "video/mp4", duration: 8 }, sourceStart: 1, duration: 2, transition: "crossfade", transitionDuration: 0.75 },
+    { asset: { id: "crossfade-c", mime_type: "video/mp4", duration: 8 }, sourceStart: 2, duration: 2, transition: "crossfade", transitionDuration: 9 },
+  ], 20, "crossfade-sequence");
+  if (crossfadeDraft.length !== 3 || crossfadeDraft[0].timelineStart !== 20
+    || crossfadeDraft[1].timelineStart !== 22.25 || crossfadeDraft[1].transition !== "crossfade"
+    || crossfadeDraft[2].timelineStart !== 23.5 || crossfadeDraft[2].transition !== "crossfade") {
+    throw new Error(`Story sequence crossfades must create bounded timeline overlaps: ${JSON.stringify(crossfadeDraft)}`);
+  }
+  const crossfadeGraph = buildRenderGraph({ ...storyExportDocument, videoClips: crossfadeDraft });
+  if (crossfadeGraph.clips[1].timeline_start + crossfadeGraph.clips[1].duration <= crossfadeGraph.clips[2].timeline_start
+    || crossfadeGraph.clips[1].transition !== "crossfade") {
+    throw new Error("Story sequence crossfade overlap was not preserved in the render graph");
+  }
+
   if (buildStorySequenceDraft([], Number.NaN, "bad").length || buildStorySequenceDraft([], -1, "bad").length) throw new Error("Invalid timeline insertion positions must be rejected");
   const invalidIdentityShots = buildStorySequenceDraft([
     { asset: { id: "   ", mime_type: "video/mp4", duration: 5 }, sourceStart: 0, duration: 2, transition: "none" },
