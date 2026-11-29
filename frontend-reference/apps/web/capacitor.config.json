@@ -1,9 +1,0 @@
-{
-  "appId": "com.flexyai.editor",
-  "appName": "FLEXY AI",
-  "webDir": "dist",
-  "server": {
-    "url": "https://flexy-ai-frontend-production.up.railway.app",
-    "cleartext": false
-  }
-}
