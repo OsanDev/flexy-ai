@@ -76,7 +76,7 @@ Never put provider keys in frontend variables or commit them to source control.
 ## Requirements
 
 - Python 3.11 or newer (CI currently uses Python 3.12).
-- Node.js 20 or newer and npm for web development. Android packaging uses Node.js 22 or newer.
+- Node.js 22 or newer and npm (also required by Capacitor 8).
 - FFmpeg and FFprobe available on `PATH` for media probing and MP4 rendering.
 - A modern browser for the editor.
 
@@ -159,7 +159,7 @@ Open the [FLEXY AI editor](https://flexy-ai-frontend-production.up.railway.app) 
 
 The repository includes a Capacitor 8 Android wrapper. It loads the hosted FLEXY AI web app inside an Android WebView, so the debug APK requires internet access and uses the same production account and API. It is an online wrapper for device testing, not a fully native editor.
 
-Capacitor 8 requires Node.js 22 or newer, Android Studio 2025.2.1 or newer, and an Android SDK. The GitHub Actions workflow `.github/workflows/android-debug-apk.yml` builds an unsigned debug APK and publishes it as the `flexy-ai-android-debug` artifact.
+Capacitor 8 requires Node.js 22 or newer, Android Studio 2025.2.1 or newer, and an Android SDK. The debug build injects the hosted editor URL at build time instead of committing a remote server URL in the Capacitor config. The GitHub Actions workflow `.github/workflows/android-debug-apk.yml` builds an unsigned debug APK and publishes it as the `flexy-ai-android-debug` artifact.
 
 For a local Android project:
 
@@ -167,6 +167,7 @@ For a local Android project:
 cd frontend-reference/apps/web
 npm install --no-audit --no-fund
 npm run build
+export CAPACITOR_SERVER_URL=https://flexy-ai-frontend-production.up.railway.app
 npx cap add android
 npx cap sync android
 cd android
