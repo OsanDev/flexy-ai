@@ -2,8 +2,8 @@
 
 **FLEXY AI** is a browser-based, multi-track video-editing application in active development. The project combines a React + TypeScript + Vite editor with a Python + FastAPI backend and FFmpeg-based media processing.
 
-> **Current package:** `4.6.0` (integrated local-run release candidate)  
-> **Verification status:** The working branch passes backend tests (572 passed), real FFmpeg MP4 smoke tests, frontend TypeScript/timeline checks, the Vite production build, and both mocked and live Playwright browser workflows. The live browser workflow registers an account, uploads a real video, edits the timeline, renders through the backend, and verifies the downloaded MP4 container. This is a verified development build, not a public-production certification.
+> **Current package:** `4.6.0` (integrated development release candidate)  
+> **Verification status:** GitHub Actions run [#200](https://github.com/OsanDev/flexy-ai/actions/runs/46247384341) passed all four verification jobs: backend tests and real MP4 smoke tests, frontend typecheck/timeline tests/Vite production build, Docker Compose and image builds, and mocked plus live Playwright browser workflows. The backend suite reported 610 passed in the preceding full run. A separate real-FFmpeg integration test verifies that an overlapping crossfade blends both source clips in the rendered MP4. The latest follow-up adds coverage for the default crossfade duration and is being re-verified. This is a verified development build, not a public-production certification.
 
 > **Team walkthrough:** See [`docs/TEAM_DEMO_GUIDE_2026-11-27.md`](docs/TEAM_DEMO_GUIDE_2026-11-27.md) for a timed demo script, startup commands, verified checks, and release caveats.
 
@@ -233,11 +233,13 @@ This is a local development example. For persistent data, mount a durable volume
 
 ## Current limitations and release gates
 
-- Full React-aware TypeScript checking and the Vite production build have not been confirmed in the current development workspace because npm dependency installation was blocked by package-registry DNS/network availability.
-- The Playwright workflow uses mocked API responses; a live browser test from real upload through real MP4 download is still required.
+- CI verifies the frontend TypeScript check, timeline-core tests, Vite production build, Docker image builds, backend suite, real FFmpeg MP4 rendering, and mocked/live Playwright workflows. These automated checks do not replace manual testing on supported desktop and Android devices.
+- The live Playwright workflow covers registration, project creation, real media upload, timeline editing, backend rendering, and MP4 download in an isolated CI environment. It does not certify the deployed Railway services or production data.
+- The overlapping video crossfade has both render-graph coverage and a real MP4 pixel-level integration test. Audio crossfade behavior is not established by that test.
 - The API uses a fail-closed route allowlist. Registered project, media, render, and assistant endpoints are enabled only when their handlers enforce authenticated ownership; unknown or unreviewed `/api/` paths return HTTP `503`. State-changing browser requests also pass the global CSRF guard, with explicit origin/CSRF checks retained on authentication and subtitle-export routes.
-- Optional AI features require valid server-side provider credentials and network access.
-- The project has not completed a production security, scalability, accessibility, or deployment review.
+- Optional AI features require valid server-side provider credentials and network access. Provider-backed speech, vision, and AI planning features remain unavailable when their credentials or supported routes are not configured.
+- Account onboarding still needs a production-ready email verification delivery flow, password reset, and abuse/rate-limit controls. Referral reward qualification must not be mistaken for a complete account-verification or billing system.
+- The project has not completed a production security, scalability, accessibility, Android-device, or deployment review.
 
 Do not expose this development build to public users or store important source media in it until the release gates above are addressed. In particular, the current account flow does not include email verification, password reset, or abuse/rate-limit controls; the SQLite storage design is intended for a single-instance evaluation setup; and the editor footer explicitly identifies this as a development harness.
 
