@@ -1,0 +1,63 @@
+name: FLEXY AI production proxy smoke test
+
+on:
+  push:
+    branches:
+      - "build/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flexy-production-proxy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  production-proxy:
+    name: Verify live frontend-to-backend API proxy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Wait for production API health through the frontend domain
+        run: |
+          set -euo pipefail
+          status="000"
+          for attempt in $(seq 1 60); do
+            status="$(curl --silent --show-error --max-time 10 --max-redirs 0 \
+              -o /tmp/flexy-production-health.json -w '%{http_code}' \
+              https://flexy-ai-frontend-production.up.railway.app/api/health || true)"
+            if [ "$status" = "200" ]; then
+              break
+            fi
+            sleep 5
+          done
+          test "$status" = "200"
+          python - <<'PY'
+          import json
+          with open("/tmp/flexy-production-health.json", encoding="utf-8") as file:
+              health = json.load(file)
+          assert health.get("status") == "ok", health
+          assert health.get("database_available") is True, health
+          assert health.get("storage_available") is True, health
+          assert health.get("ffmpeg_available") is True, health
+          print("Production API health through frontend proxy: PASS")
+          PY
+
+      - name: Confirm production proxy preserves authenticated POST routes
+        run: |
+          set -euo pipefail
+          status="$(curl --silent --show-error --max-time 15 --max-redirs 0 \
+            -o /tmp/flexy-production-auth.json -w '%{http_code}' \
+            -H 'Origin: https://flexy-ai-frontend-production.up.railway.app' \
+            -H 'Content-Type: application/json' \
+            --data '{"email":"proxy-check-invalid@example.test","password":"Flexy-Invalid-Login-2026!"}' \
+            https://flexy-ai-frontend-production.up.railway.app/api/auth/login)"
+          test "$status" = "401"
+          python - <<'PY'
+          import json
+          with open("/tmp/flexy-production-auth.json", encoding="utf-8") as file:
+              response = json.load(file)
+          assert response.get("detail") == "Invalid email or password.", response
+          print("Production authenticated POST proxy: PASS")
+          PY
