@@ -2,7 +2,8 @@ export type StorySequenceShotInput = {
   asset: { id: string; mime_type: string; duration: number | null };
   sourceStart: number;
   duration: number;
-  transition: "none" | "fade";
+  transition: "none" | "fade" | "crossfade";
+  transitionDuration?: number;
 };
 
 export type StorySequenceClip = {
@@ -12,7 +13,7 @@ export type StorySequenceClip = {
   duration: number;
   timelineStart: number;
   trackIndex: 0;
-  transition: "none" | "fade";
+  transition: "none" | "fade" | "crossfade";
 };
 
 /**
@@ -26,6 +27,7 @@ export function buildStorySequenceDraft(
 ): StorySequenceClip[] {
   if (!Number.isFinite(timelineStart) || timelineStart < 0 || !idPrefix.trim()) return [];
   let cursor = timelineStart;
+  let previousDuration = 0;
   const clips: StorySequenceClip[] = [];
 
   shots.forEach(({ asset, sourceStart, duration, transition }, index) => {
@@ -39,16 +41,21 @@ export function buildStorySequenceDraft(
     const safeDuration = Math.min(duration, remaining, 3);
     if (!Number.isFinite(safeDuration) || safeDuration < 0.5) return;
 
+    const requestedOverlap = transition === "crossfade" && clips.length > 0 && Number.isFinite(shots[index].transitionDuration)
+      ? Math.max(0, Math.min(shots[index].transitionDuration ?? 0.5, 1.5, previousDuration, safeDuration))
+      : 0;
+    const clipTimelineStart = Math.max(timelineStart, cursor - requestedOverlap);
     clips.push({
       id: `${idPrefix}-${index}`,
       mediaId: asset.id.trim(),
       sourceStart,
       duration: safeDuration,
-      timelineStart: cursor,
+      timelineStart: clipTimelineStart,
       trackIndex: 0,
-      transition: transition === "fade" ? "fade" : "none",
+      transition: transition === "fade" ? "fade" : transition === "crossfade" && requestedOverlap > 0 ? "crossfade" : "none",
     });
-    cursor += safeDuration;
+    previousDuration = safeDuration;
+    cursor = clipTimelineStart + safeDuration;
   });
   return clips;
 }
