@@ -326,10 +326,10 @@ export function VisualMediaInspector({ assets, projectId, storyBeats = [], onCre
                   <select aria-label={`Transition into ${match.beatTitle}`} value={storySequenceTransitions[match.beatId] ?? "none"}
                     onChange={(event) => setStorySequenceTransitions((current) => ({ ...current, [match.beatId]: event.target.value === "fade" ? "fade" : "none" }))}>
                     <option value="none">Cut (recommended default)</option>
-                    <option value="fade">Fade (optional suggestion)</option>
+                    <option value="fade">Fade through black</option>
                   </select>
                 </label>
-                <small>Review suggestion: a short fade can soften this story beat change. Keep a clean cut when you want sharper pacing.</small>
+                <small>This fades the shot in and out through black. It is not an overlapping crossfade. Keep a clean cut when you want sharper pacing.</small>
                 <div className="visual-shot-actions">
                   <button type="button" disabled={index === 0} onClick={() => setStorySequenceOrder(ordered.map((item) => item.match.beatId).map((id, position, ids) => position === index ? ids[index - 1] : position === index - 1 ? ids[index] : id))}>Move up</button>
                   <button type="button" disabled={index === ordered.length - 1} onClick={() => setStorySequenceOrder(ordered.map((item) => item.match.beatId).map((id, position, ids) => position === index ? ids[index + 1] : position === index + 1 ? ids[index] : id))}>Move down</button>
