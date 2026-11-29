@@ -66,6 +66,12 @@ def init_db() -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_sessions_user_active
             ON sessions(user_id, revoked_at, expires_at);
+        CREATE TABLE IF NOT EXISTS auth_rate_limits (
+            scope_key TEXT PRIMARY KEY,
+            attempts INTEGER NOT NULL,
+            window_started_at INTEGER NOT NULL,
+            blocked_until INTEGER NOT NULL DEFAULT 0
+        );
         CREATE TABLE IF NOT EXISTS projects (
             id TEXT PRIMARY KEY,
             owner_id TEXT REFERENCES users(id) ON DELETE CASCADE,
