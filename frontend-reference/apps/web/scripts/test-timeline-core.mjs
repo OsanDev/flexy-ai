@@ -64,7 +64,7 @@ try {
   ], 20, "crossfade-sequence");
   if (crossfadeDraft.length !== 3 || crossfadeDraft[0].timelineStart !== 20
     || crossfadeDraft[1].timelineStart !== 22.25 || crossfadeDraft[1].transition !== "crossfade"
-    || crossfadeDraft[2].timelineStart !== 23.5 || crossfadeDraft[2].transition !== "crossfade") {
+    || crossfadeDraft[2].timelineStart !== 22.75 || crossfadeDraft[2].transition !== "crossfade") {
     throw new Error(`Story sequence crossfades must create bounded timeline overlaps: ${JSON.stringify(crossfadeDraft)}`);
   }
   const crossfadeGraph = buildRenderGraph({ ...storyExportDocument, videoClips: crossfadeDraft });
@@ -183,7 +183,7 @@ try {
     if (!smartApiSource.includes(contract)) throw new Error(`Smart Timeline API contract is missing ${contract}`);
   }
   const inspectorSource = await import("node:fs/promises").then(({ readFile }) => readFile(join(root, "src/components/VisualMediaInspector.tsx"), "utf8"));
-  for (const contract of ["Transition into this shot", "storySequenceTransitions", 'option value="fade"', "Fade through black", "This fades the shot in and out through black. It is not an overlapping crossfade.", 'transition: storySequenceTransitions[match.beatId] ?? "none"', "Story sequence storyboard preview", "Sequence position", "storyboardFrame?.thumbnailUrl", "Estimated sequence length", "Preview this shot", "previewShot(asset, match.timestamp)"]) {
+  for (const contract of ["Transition into this shot", "storySequenceTransitions", 'option value="fade"', "Fade through black", "Overlapping crossfade", "Crossfade overlap", "Crossfade overlaps this shot with the previous shot on the same track.", 'transition: storySequenceTransitions[match.beatId] ?? "none"', "Story sequence storyboard preview", "Sequence position", "storyboardFrame?.thumbnailUrl", "Estimated sequence length", "Preview this shot", "previewShot(asset, match.timestamp)"]) {
     if (!inspectorSource.includes(contract)) throw new Error(`Story sequence transition review is missing ${contract}`);
   }
   const composerSource = await import("node:fs/promises").then(({ readFile }) => readFile(join(root, "src/components/TimelineComposer.tsx"), "utf8"));
