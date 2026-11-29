@@ -28,6 +28,8 @@ services:
       context: ./frontend-reference/apps/web
       args:
         VITE_API_BASE_URL: ""
+    environment:
+      API_UPSTREAM: "http://backend:8000"
     ports:
       - "8080:80"
     depends_on:
