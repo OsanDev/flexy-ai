@@ -65,9 +65,24 @@ jobs:
         working-directory: frontend-reference/apps/web/android
         run: ./gradlew --no-daemon assembleDebug
 
+      - name: Install and launch debug APK on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: |
+            adb install -r frontend-reference/apps/web/android/app/build/outputs/apk/debug/app-debug.apk
+            adb shell monkey -p com.flexyai.editor 1
+            sleep 15
+            adb shell pidof com.flexyai.editor
+            adb shell dumpsys activity activities | grep -q "com.flexyai.editor"
+
       - name: Archive generated Android project
-        working-directory: frontend-reference/apps/web
-        run: zip -qr android-project-debug.zip android
+        working-directory: frontend-reference/apps/web/android
+        run: zip -qr ../android-project-debug.zip . -x '.gradle/*' '*/.gradle/*' 'build/*' '*/build/*' 'local.properties'
 
       - name: Upload Android debug artifacts
         uses: actions/upload-artifact@v4
