@@ -442,6 +442,54 @@ class RenderProgressTests(unittest.TestCase):
             media_dir.rmdir()
 
 
+class CrossfadeRenderIntegrationTests(unittest.TestCase):
+    def test_real_mp4_crossfade_blends_outgoing_and_incoming_frames(self):
+        import shutil
+        import subprocess
+        import tempfile
+        from app.rendering import render_mp4
+
+        if not shutil.which("ffmpeg"):
+            self.skipTest("FFmpeg is required for the real MP4 crossfade test")
+        with tempfile.TemporaryDirectory(prefix="flexy-crossfade-") as directory:
+            root = Path(directory)
+            red = root / "red.mp4"
+            blue = root / "blue.mp4"
+            output = root / "crossfade.mp4"
+            for color, target in (("red", red), ("blue", blue)):
+                subprocess.run([
+                    "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                    "-f", "lavfi", "-i", f"color=c={color}:s=64x64:r=10:d=2",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", str(target),
+                ], check=True)
+            graph = {
+                "clips": [
+                    {"path": str(red), "source_start": 0, "duration": 1.5,
+                     "timeline_start": 0, "track_index": 0, "transition": "none",
+                     "is_image": False, "opacity": 1.0, "scale": 1.0,
+                     "position_x": 0, "position_y": 0, "position_keyframes": []},
+                    {"path": str(blue), "source_start": 0, "duration": 1.0,
+                     "timeline_start": 1.0, "track_index": 0, "transition": "crossfade",
+                     "is_image": False, "opacity": 1.0, "scale": 1.0,
+                     "position_x": 0, "position_y": 0, "position_keyframes": []},
+                ],
+                "audio_clips": [], "captions": [], "video_duration": 2.0,
+                "width": 64, "height": 64, "frame_rate": 10, "video_bitrate": "500k",
+            }
+            render_mp4(graph, output)
+            frame = subprocess.run([
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-ss", "1.2",
+                "-i", str(output), "-frames:v", "1", "-f", "rawvideo",
+                "-pix_fmt", "rgb24", "pipe:1",
+            ], check=True, capture_output=True).stdout
+            self.assertEqual(len(frame), 64 * 64 * 3)
+            red_value, green_value, blue_value = frame[(32 * 64 + 32) * 3:(32 * 64 + 32) * 3 + 3]
+            # At the midpoint of the dissolve both source colors must contribute.
+            self.assertGreater(red_value, 60, (red_value, green_value, blue_value))
+            self.assertGreater(blue_value, 60, (red_value, green_value, blue_value))
+            self.assertLess(green_value, 80, (red_value, green_value, blue_value))
+
+
 class RenderProcessControlTests(unittest.TestCase):
     def _graph(self):
         return {
