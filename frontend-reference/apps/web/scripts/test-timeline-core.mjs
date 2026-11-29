@@ -45,6 +45,18 @@ try {
   if (storyDraft[0].timelineStart !== 12 || storyDraft[0].duration !== 3 || storyDraft[0].transition !== "fade") throw new Error("Story sequence draft did not preserve the first approved shot");
   if (storyDraft[1].timelineStart !== 15 || storyDraft[1].duration !== 0.5) throw new Error("Story sequence draft did not preserve a valid half-second source remainder");
   if (storyDraft[2].timelineStart !== 15.5 || storyDraft[2].duration !== 3) throw new Error("Unknown-duration source should be conservatively capped to 3 seconds");
+  const storyExportDocument = {
+    videoClips: storyDraft, audioClips: [], captions: [],
+    width: 1920, height: 1080, frameRate: 30, exportPreset: "1080p", videoBitrate: "12M", ducking: false,
+  };
+  if (validateTimelineDocument(storyExportDocument).length) throw new Error(`Approved story sequence should pass timeline validation: ${validateTimelineDocument(storyExportDocument).join("; ")}`);
+  const storyExportGraph = buildRenderGraph(storyExportDocument);
+  if (storyExportGraph.clips.length !== 3 || storyExportGraph.clips[0].media_id !== "video-a"
+    || storyExportGraph.clips[0].transition !== "fade" || storyExportGraph.clips[1].timeline_start !== 15
+    || storyExportGraph.clips[2].timeline_start !== 15.5) {
+    throw new Error(`Approved story sequence was not preserved in the export graph: ${JSON.stringify(storyExportGraph.clips)}`);
+  }
+
   if (buildStorySequenceDraft([], Number.NaN, "bad").length || buildStorySequenceDraft([], -1, "bad").length) throw new Error("Invalid timeline insertion positions must be rejected");
   const invalidIdentityShots = buildStorySequenceDraft([
     { asset: { id: "   ", mime_type: "video/mp4", duration: 5 }, sourceStart: 0, duration: 2, transition: "none" },
