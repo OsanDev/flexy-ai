@@ -24,7 +24,7 @@ def _gray_pixels(path: Path, width: int = 320) -> tuple[list[list[int]], int, in
         if image.width > width:
             height = max(1, round(image.height * width / image.width))
             image = image.resize((width, height), Image.Resampling.BILINEAR)
-        pixels = list(image.getdata())
+        pixels = list(image.get_flattened_data())
         return ([pixels[y * image.width:(y + 1) * image.width]
                  for y in range(image.height)], image.width, image.height)
 
