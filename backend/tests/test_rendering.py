@@ -490,6 +490,48 @@ class CrossfadeRenderIntegrationTests(unittest.TestCase):
             self.assertLess(green_value, 80, (red_value, green_value, blue_value))
 
 
+class HighFrameRateRenderIntegrationTests(unittest.TestCase):
+    def test_real_mp4_export_preserves_120_fps_delivery(self):
+        import json
+        import shutil
+        import subprocess
+        import tempfile
+        from app.rendering import render_mp4
+
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            self.skipTest("FFmpeg and FFprobe are required for the 120 FPS MP4 test")
+        with tempfile.TemporaryDirectory(prefix="flexy-120fps-") as directory:
+            root = Path(directory)
+            source = root / "source.mp4"
+            output = root / "delivery-120fps.mp4"
+            subprocess.run([
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=120:duration=0.5",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", str(source),
+            ], check=True, capture_output=True, timeout=30)
+            graph = {
+                "clips": [{
+                    "path": str(source), "source_start": 0, "duration": 0.5,
+                    "timeline_start": 0, "track_index": 0, "transition": "none",
+                    "is_image": False, "opacity": 1.0, "scale": 1.0,
+                    "position_x": 0, "position_y": 0, "position_keyframes": [],
+                }],
+                "audio_clips": [], "captions": [], "video_duration": 0.5,
+                "width": 64, "height": 64, "frame_rate": 120, "video_bitrate": "2M",
+            }
+            render_mp4(graph, output)
+            probe = subprocess.run([
+                "ffprobe", "-v", "error", "-select_streams", "v:0",
+                "-show_entries", "stream=codec_name,width,height,r_frame_rate,avg_frame_rate",
+                "-of", "json", str(output),
+            ], check=True, capture_output=True, text=True, timeout=15)
+            video = json.loads(probe.stdout)["streams"][0]
+            self.assertEqual(video["codec_name"], "h264")
+            self.assertEqual((video["width"], video["height"]), (64, 64))
+            self.assertEqual(video["r_frame_rate"], "120/1")
+            self.assertEqual(video["avg_frame_rate"], "120/1")
+
+
 class RenderProcessControlTests(unittest.TestCase):
     def _graph(self):
         return {
