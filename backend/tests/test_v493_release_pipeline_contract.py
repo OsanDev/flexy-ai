@@ -35,3 +35,10 @@ def test_export_ui_requires_successful_preflight_before_queueing():
 def test_health_readiness_requires_ffmpeg_for_media_operations():
     main = (ROOT / "backend/app/main.py").read_text()
     assert "ready = database_available and storage_available and ffmpeg_available" in main
+
+def test_compose_frontend_routes_api_to_compose_backend():
+    nginx = (ROOT / "frontend-reference/apps/web/nginx.conf").read_text()
+    compose = (ROOT / "docker-compose.yml").read_text()
+    assert "proxy_pass http://backend:8000;" in nginx
+    assert "flexy-ai-backend-production.up.railway.app" not in nginx
+    assert "  backend:" in compose
