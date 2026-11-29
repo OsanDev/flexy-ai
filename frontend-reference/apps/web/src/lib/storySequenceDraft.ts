@@ -29,8 +29,10 @@ export function buildStorySequenceDraft(
   const clips: StorySequenceClip[] = [];
 
   shots.forEach(({ asset, sourceStart, duration, transition }, index) => {
-    if (!asset.mime_type.startsWith("video/") || !Number.isFinite(sourceStart)
-      || !Number.isFinite(duration) || sourceStart < 0 || duration < 0.5) return;
+    if (!asset || typeof asset.id !== "string" || !asset.id.trim()
+      || typeof asset.mime_type !== "string" || !asset.mime_type.startsWith("video/")
+      || !Number.isFinite(sourceStart) || !Number.isFinite(duration)
+      || sourceStart < 0 || duration < 0.5) return;
     if (asset.duration !== null && (!Number.isFinite(asset.duration) || asset.duration <= sourceStart)) return;
 
     const remaining = asset.duration === null ? 3 : asset.duration - sourceStart;
@@ -39,7 +41,7 @@ export function buildStorySequenceDraft(
 
     clips.push({
       id: `${idPrefix}-${index}`,
-      mediaId: asset.id,
+      mediaId: asset.id.trim(),
       sourceStart,
       duration: safeDuration,
       timelineStart: cursor,
