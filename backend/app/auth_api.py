@@ -1,5 +1,5 @@
 from __future__ import annotations
-import hmac, os, secrets
+import hashlib, hmac, os, secrets, time
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from . import storage
@@ -9,6 +9,76 @@ from .auth_core import (AuthError, InvalidCredentials, authenticate, create_sess
 router = APIRouter(prefix="/api/auth", tags=["authentication"])
 COOKIE = "flexy_session"
 CSRF = "flexy_csrf"
+
+LOGIN_WINDOW_SECONDS = 15 * 60
+LOGIN_MAX_ATTEMPTS_PER_IDENTITY = 5
+LOGIN_MAX_ATTEMPTS_PER_IP = 20
+REGISTER_WINDOW_SECONDS = 60 * 60
+REGISTER_MAX_ATTEMPTS_PER_IP = 10
+
+
+def _client_ip(request: Request) -> str:
+    # Use the ASGI peer address, not client-controlled forwarded headers.
+    return request.client.host if request.client else "unknown"
+
+
+def _rate_limit_key(scope: str, value: str) -> str:
+    # Store only a digest, not raw email addresses or IP addresses.
+    return hashlib.sha256(f"{scope}\\0{value}".encode("utf-8")).hexdigest()
+
+
+def _check_rate_limit(db, key: str, now: int, window_seconds: int) -> None:
+    db.execute("DELETE FROM auth_rate_limits WHERE window_started_at < ?", (now - 24 * 60 * 60,))
+    row = db.execute(
+        "SELECT attempts, window_started_at, blocked_until FROM auth_rate_limits WHERE scope_key=?",
+        (key,),
+    ).fetchone()
+    if row is None:
+        db.commit()
+        return
+    if now - int(row["window_started_at"]) >= window_seconds:
+        db.execute("DELETE FROM auth_rate_limits WHERE scope_key=?", (key,))
+        db.commit()
+        return
+    retry_after = int(row["blocked_until"]) - now
+    db.commit()
+    if retry_after > 0:
+        raise HTTPException(
+            429,
+            "Too many attempts. Please wait before trying again.",
+            headers={"Retry-After": str(retry_after)},
+        )
+
+
+def _record_rate_limit_attempt(db, key: str, now: int, max_attempts: int, window_seconds: int) -> None:
+    row = db.execute(
+        "SELECT attempts, window_started_at FROM auth_rate_limits WHERE scope_key=?",
+        (key,),
+    ).fetchone()
+    if row is None or now - int(row["window_started_at"]) >= window_seconds:
+        attempts = 1
+        window_started_at = now
+    else:
+        attempts = int(row["attempts"]) + 1
+        window_started_at = int(row["window_started_at"])
+    blocked_until = now + window_seconds if attempts >= max_attempts else 0
+    db.execute(
+        """
+        INSERT INTO auth_rate_limits(scope_key, attempts, window_started_at, blocked_until)
+        VALUES(?,?,?,?)
+        ON CONFLICT(scope_key) DO UPDATE SET
+            attempts=excluded.attempts,
+            window_started_at=excluded.window_started_at,
+            blocked_until=excluded.blocked_until
+        """,
+        (key, attempts, window_started_at, blocked_until),
+    )
+    db.commit()
+
+
+def _clear_rate_limit(db, key: str) -> None:
+    db.execute("DELETE FROM auth_rate_limits WHERE scope_key=?", (key,))
+    db.commit()
 
 class Credentials(BaseModel):
     email: str = Field(min_length=3, max_length=254)
@@ -53,6 +123,12 @@ def register(payload: Credentials, request: Request, response: Response):
     _origin_check(request)
     db = storage.connect()
     try:
+        now = int(time.time())
+        registration_key = _rate_limit_key("register-ip", _client_ip(request))
+        _check_rate_limit(db, registration_key, now, REGISTER_WINDOW_SECONDS)
+        _record_rate_limit_attempt(
+            db, registration_key, now, REGISTER_MAX_ATTEMPTS_PER_IP, REGISTER_WINDOW_SECONDS
+        )
         user = create_user(db, payload.email, payload.password)
         token, _ = create_session(db, user.id)
     except ValueError as exc:
@@ -64,19 +140,37 @@ def register(payload: Credentials, request: Request, response: Response):
     _issue(response, token)
     return {"id": user.id, "email": user.email}
 
+
 @router.post("/login")
 def login(payload: Credentials, request: Request, response: Response):
     _origin_check(request)
+    client_ip = _client_ip(request)
+    identity_key = _rate_limit_key(
+        "login-identity", f"{client_ip}\\0{payload.email.strip().casefold()}"
+    )
+    ip_key = _rate_limit_key("login-ip", client_ip)
     db = storage.connect()
     try:
-        user = authenticate(db, payload.email, payload.password)
+        now = int(time.time())
+        _check_rate_limit(db, identity_key, now, LOGIN_WINDOW_SECONDS)
+        _check_rate_limit(db, ip_key, now, LOGIN_WINDOW_SECONDS)
+        try:
+            user = authenticate(db, payload.email, payload.password)
+        except InvalidCredentials as exc:
+            _record_rate_limit_attempt(
+                db, identity_key, now, LOGIN_MAX_ATTEMPTS_PER_IDENTITY, LOGIN_WINDOW_SECONDS
+            )
+            _record_rate_limit_attempt(
+                db, ip_key, now, LOGIN_MAX_ATTEMPTS_PER_IP, LOGIN_WINDOW_SECONDS
+            )
+            raise HTTPException(401, "Invalid email or password.") from exc
+        _clear_rate_limit(db, identity_key)
         token, _ = create_session(db, user.id)
-    except InvalidCredentials as exc:
-        raise HTTPException(401, "Invalid email or password.") from exc
     finally:
         db.close()
     _issue(response, token)
     return {"id": user.id, "email": user.email}
+
 
 @router.get("/me")
 def me(user=Depends(current_user)):
