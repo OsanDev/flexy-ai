@@ -3,7 +3,7 @@ $RootDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 Set-Location $RootDir
 
 if (-not (Get-Command python -ErrorAction SilentlyContinue)) { throw "Python 3.11+ is required." }
-if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw "Node.js 20+ is required." }
+if (-not (Get-Command node -ErrorAction SilentlyContinue)) { throw "Node.js 22+ is required." }
 if (-not (Get-Command npm -ErrorAction SilentlyContinue)) { throw "npm is required." }
 if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) { throw "FFmpeg is required." }
 if (-not (Get-Command ffprobe -ErrorAction SilentlyContinue)) { throw "FFprobe is required." }
