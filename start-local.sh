@@ -4,7 +4,7 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$ROOT_DIR"
 
 command -v python3 >/dev/null || { echo "Python 3.11+ is required."; exit 1; }
-command -v node >/dev/null || { echo "Node.js 20+ is required."; exit 1; }
+command -v node >/dev/null || { echo "Node.js 22+ is required."; exit 1; }
 command -v npm >/dev/null || { echo "npm is required."; exit 1; }
 command -v ffmpeg >/dev/null || { echo "FFmpeg is required. Install it and retry."; exit 1; }
 command -v ffprobe >/dev/null || { echo "FFprobe is required. Install it and retry."; exit 1; }
