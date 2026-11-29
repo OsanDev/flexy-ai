@@ -41,8 +41,9 @@ export function buildStorySequenceDraft(
     const safeDuration = Math.min(duration, remaining, 3);
     if (!Number.isFinite(safeDuration) || safeDuration < 0.5) return;
 
-    const requestedOverlap = transition === "crossfade" && clips.length > 0 && Number.isFinite(shots[index].transitionDuration)
-      ? Math.max(0, Math.min(shots[index].transitionDuration ?? 0.5, 1.5, previousDuration, safeDuration))
+    const requestedTransitionDuration = shots[index].transitionDuration ?? 0.5;
+    const requestedOverlap = transition === "crossfade" && clips.length > 0 && Number.isFinite(requestedTransitionDuration)
+      ? Math.max(0, Math.min(requestedTransitionDuration, 1.5, previousDuration, safeDuration))
       : 0;
     const clipTimelineStart = Math.max(timelineStart, cursor - requestedOverlap);
     clips.push({
