@@ -143,3 +143,31 @@ def test_auto_encoder_rejects_ffmpeg_without_supported_encoders():
         select_video_encoder(capabilities={
             "ffmpeg_available": True, "available": [], "hardware": [], "error": None,
         })
+
+
+def test_preflight_rejects_crossfade_without_same_track_overlap(monkeypatch, tmp_path):
+    setup_project(monkeypatch, tmp_path)
+    graph = {
+        "clips": [{
+            "media_id": "video-1", "source_start": 0, "duration": 2,
+            "timeline_start": 0, "track_index": 0, "transition": "crossfade",
+        }],
+        "audio_clips": [], "captions": [],
+    }
+    with pytest.raises(RenderValidationError, match="Crossfade requires an overlapping earlier clip"):
+        inspect_render("project-a", graph)
+
+
+def test_preflight_accepts_crossfade_with_earlier_same_track_overlap(monkeypatch, tmp_path):
+    setup_project(monkeypatch, tmp_path)
+    graph = {
+        "clips": [
+            {"media_id": "video-1", "source_start": 0, "duration": 3,
+             "timeline_start": 0, "track_index": 0, "transition": "none"},
+            {"media_id": "video-1", "source_start": 0, "duration": 2,
+             "timeline_start": 2, "track_index": 0, "transition": "crossfade"},
+        ],
+        "audio_clips": [], "captions": [],
+    }
+    report = inspect_render("project-a", graph)
+    assert report["ready"] is True

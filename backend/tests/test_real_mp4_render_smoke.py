@@ -318,3 +318,67 @@ def test_real_ffmpeg_render_moves_chroma_keyed_overlay_with_motion_keyframes(tmp
     assert max(early_old_position) < 40, f"Expected old position to be empty after movement, got {early_old_position}"
     assert max(late_old_position) < 40, f"Expected initial position to be empty after movement, got {late_old_position}"
     assert output.stat().st_size > 1_000
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg") or not shutil.which("ffprobe"), reason="FFmpeg tools are not installed")
+def test_real_ffmpeg_render_crossfades_overlapping_clips(tmp_path: Path):
+    """Verify an incoming clip dissolves over the outgoing clip and stays visible."""
+    if "libx264" not in probe_video_encoders().get("available", []):
+        pytest.skip("This FFmpeg build does not include the libx264 encoder")
+
+    red = tmp_path / "red.mp4"
+    blue = tmp_path / "blue.mp4"
+    output = tmp_path / "crossfade.mp4"
+    for path, color, duration in ((red, "red", "1.5"), (blue, "blue", "1")):
+        subprocess.run(
+            [
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                "-f", "lavfi", "-i", f"color=c={color}:s=64x64:r=24:d={duration}",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", str(path),
+            ],
+            check=True, capture_output=True, text=True, timeout=30,
+        )
+
+    render_mp4(
+        {
+            "clips": [
+                {
+                    "path": str(red), "source_start": 0.0, "duration": 1.5,
+                    "timeline_start": 0.0, "track_index": 0,
+                    "transition": "none", "is_image": False,
+                },
+                {
+                    "path": str(blue), "source_start": 0.0, "duration": 1.0,
+                    "timeline_start": 1.0, "track_index": 0,
+                    "transition": "crossfade", "is_image": False,
+                },
+            ],
+            "audio_clips": [], "captions": [], "video_duration": 2.0,
+            "width": 64, "height": 64, "frame_rate": 24, "video_bitrate": "2M",
+        },
+        output,
+    )
+
+    def sample_rgb(timestamp: float) -> tuple[int, int, int]:
+        raw = subprocess.run(
+            [
+                "ffmpeg", "-hide_banner", "-loglevel", "error",
+                "-ss", str(timestamp), "-i", str(output),
+                "-frames:v", "1", "-vf", "crop=2:2:31:31",
+                "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1",
+            ],
+            check=True, capture_output=True, timeout=15,
+        ).stdout
+        assert len(raw) == 12
+        return tuple(sum(raw[channel::3]) // 4 for channel in range(3))
+
+    before = sample_rgb(0.5)
+    during = sample_rgb(1.225)
+    after = sample_rgb(1.75)
+
+    assert before[0] > before[2] * 1.5, f"Expected outgoing red clip before transition, got {before}"
+    assert during[0] > 80 and during[2] > 80 and during[1] < 80, (
+        f"Expected blended red/blue pixels during crossfade, got {during}"
+    )
+    assert after[2] > after[0] * 1.5, f"Expected incoming blue clip after transition, got {after}"
+    assert output.stat().st_size > 1_000
