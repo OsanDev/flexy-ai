@@ -201,7 +201,7 @@ class RenderingValidationTests(unittest.TestCase):
                 {"stored_name": "overlay.mp4", "mime_type": "video/mp4"},
             ]
             result = validate_render_graph({"clips": [
-                {"media_id": "base", "duration": 4, "timeline_start": 2, "track_index": 1},
+                {"media_id": "base", "duration": 4, "timeline_start": 2, "track_index": 0},
                 {"media_id": "overlay", "duration": 2, "timeline_start": 3, "track_index": 0, "transition": "crossfade"},
             ]})
             self.assertEqual(result["video_duration"], 6)

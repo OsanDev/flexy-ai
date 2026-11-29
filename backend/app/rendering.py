@@ -226,6 +226,25 @@ def validate_render_graph(graph: dict[str, Any]) -> dict[str, Any]:
                                  "chroma_key_blend": float(chroma_key_blend),
                                  "position_keyframes": normalized_position_keyframes})
 
+    # A crossfade is only a dissolve when the incoming clip overlaps an
+    # earlier clip on the same visual track.
+    for incoming in normalized_video:
+        if incoming["transition"] != "crossfade":
+            continue
+        incoming_start = incoming["timeline_start"]
+        incoming_track = incoming["track_index"]
+        has_outgoing_overlap = any(
+            outgoing is not incoming
+            and outgoing["track_index"] == incoming_track
+            and outgoing["timeline_start"] < incoming_start
+            and outgoing["timeline_start"] + outgoing["duration"] > incoming_start
+            for outgoing in normalized_video
+        )
+        if not has_outgoing_overlap:
+            raise RenderValidationError(
+                "Crossfade requires an overlapping earlier clip on the same video track."
+            )
+
     normalized_audio = []
     for clip in audio_clips:
         if not isinstance(clip, dict):
@@ -567,10 +586,26 @@ def render_mp4(graph: dict[str, Any], output_path: Path, progress_callback=None,
             f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
             f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps={fps},format=rgba"
         )
-        if clip["transition"] in ("fade", "crossfade"):
+        if clip["transition"] == "fade":
+            # Fade-through-black is distinct from a dissolve.
             fade_duration = min(0.45, max(0.08, clip_duration / 3))
             fade_out_start = max(0.0, clip_duration - fade_duration)
             video_filter += f",fade=t=in:st=0:d={fade_duration}:alpha=1,fade=t=out:st={fade_out_start}:d={fade_duration}:alpha=1"
+        elif clip["transition"] == "crossfade":
+            # Fade only the incoming layer over the still-visible outgoing clip.
+            overlaps = [
+                max(0.0, other["timeline_start"] + other["duration"] - start)
+                for other in video_clips
+                if other is not clip
+                and other["track_index"] == clip["track_index"]
+                and other["timeline_start"] < start
+                and other["timeline_start"] + other["duration"] > start
+            ]
+            overlap = max(overlaps, default=0.0)
+            fade_duration = min(0.45, overlap, clip_duration)
+            if fade_duration <= 0:
+                raise RenderValidationError("Crossfade has no valid same-track overlap.")
+            video_filter += f",fade=t=in:st=0:d={fade_duration}:alpha=1"
         if clip.get("chroma_key_color"):
             key_rgb = clip["chroma_key_color"].lstrip("#")
             video_filter += (
