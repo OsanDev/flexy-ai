@@ -98,6 +98,22 @@ jobs:
       - name: Build backend and frontend images
         run: docker compose build
 
+      - name: Start the Compose stack and verify the Nginx API proxy
+        run: |
+          docker compose up -d
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent --show-error http://127.0.0.1:8080/api/health --output /tmp/flexy-compose-health.json; then
+              break
+            fi
+            sleep 2
+          done
+          python -c 'import json; health=json.load(open("/tmp/flexy-compose-health.json")); assert health["status"] == "ok" and health["database_available"] and health["storage_available"] and health["ffmpeg_available"], health'
+          curl --fail --silent --show-error http://127.0.0.1:8080/ --output /dev/null
+
+      - name: Stop the Compose stack
+        if: always()
+        run: docker compose down --volumes --remove-orphans
+
   browser:
     name: Playwright browser workflow
     runs-on: ubuntu-24.04
