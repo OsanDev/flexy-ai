@@ -30,5 +30,8 @@
     "@playwright/test": "1.56.1",
     "@capacitor/cli": "8.6.3",
     "@types/node": "^22.15.30"
+  },
+  "engines": {
+    "node": ">=22.0.0"
   }
 }
