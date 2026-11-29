@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "name": "FLEXY AI",
+  "short_name": "FLEXY",
+  "description": "An installable multi-track video editing workspace.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
+  "background_color": "#0f172a",
+  "theme_color": "#101828",
+  "categories": ["video", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/flexy-icon-192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/flexy-icon-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/flexy-maskable-512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
