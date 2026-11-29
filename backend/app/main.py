@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import uuid
 import logging
 import shutil
@@ -127,6 +128,8 @@ app.add_middleware(
 )
 
 MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
+MIN_FREE_STORAGE_BYTES = 64 * 1024 * 1024
+_upload_lock = asyncio.Lock()
 ALLOWED_PREFIXES = ("video/", "audio/", "image/")
 
 def resolve_upload_media_type(filename: str | None, supplied_type: str | None) -> str | None:
@@ -470,12 +473,27 @@ async def upload_media(project_id: str, file: UploadFile = File(...), user=Depen
     size = 0
     try:
         storage.ensure_dirs()
-        with destination.open("wb") as output:
-            while chunk := await file.read(1024 * 1024):
-                size += len(chunk)
-                if size > MAX_UPLOAD_BYTES:
-                    raise HTTPException(413, "Upload exceeds the 1 GB development limit.")
-                output.write(chunk)
+        # Serialize upload writers and preserve a reserve for SQLite, render jobs,
+        # and recovery files on small persistent volumes.
+        async with _upload_lock:
+            free_bytes = shutil.disk_usage(storage.DATA_DIR).free
+            if free_bytes <= MIN_FREE_STORAGE_BYTES:
+                raise HTTPException(
+                    507, "Server storage is low. Free space before uploading more media."
+                )
+            upload_budget = min(MAX_UPLOAD_BYTES, free_bytes - MIN_FREE_STORAGE_BYTES)
+            with destination.open("wb") as output:
+                while chunk := await file.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > upload_budget:
+                        raise HTTPException(
+                            413, "Upload exceeds the available storage safety limit."
+                        )
+                    if shutil.disk_usage(storage.DATA_DIR).free - len(chunk) < MIN_FREE_STORAGE_BYTES:
+                        raise HTTPException(
+                            507, "Server storage reserve reached. Upload stopped safely."
+                        )
+                    output.write(chunk)
     except Exception:
         destination.unlink(missing_ok=True)
         raise
