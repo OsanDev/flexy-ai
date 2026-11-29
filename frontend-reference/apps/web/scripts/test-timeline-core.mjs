@@ -46,6 +46,13 @@ try {
   if (storyDraft[1].timelineStart !== 15 || storyDraft[1].duration !== 0.5) throw new Error("Story sequence draft did not preserve a valid half-second source remainder");
   if (storyDraft[2].timelineStart !== 15.5 || storyDraft[2].duration !== 3) throw new Error("Unknown-duration source should be conservatively capped to 3 seconds");
   if (buildStorySequenceDraft([], Number.NaN, "bad").length || buildStorySequenceDraft([], -1, "bad").length) throw new Error("Invalid timeline insertion positions must be rejected");
+  const invalidIdentityShots = buildStorySequenceDraft([
+    { asset: { id: "   ", mime_type: "video/mp4", duration: 5 }, sourceStart: 0, duration: 2, transition: "none" },
+    { asset: { id: "bad-type", mime_type: "video/mp4", duration: Number.NaN }, sourceStart: 0, duration: 2, transition: "none" },
+    { asset: { id: "good-id", mime_type: "video/mp4", duration: 5 }, sourceStart: 0, duration: 2, transition: "none" },
+  ], 0, "identity-test");
+  if (invalidIdentityShots.length !== 1 || invalidIdentityShots[0].mediaId !== "good-id") throw new Error("Story sequence must reject blank asset identities and invalid source durations");
+
   const speechCues = buildSpeechCaptionCues([{ id: "s1", start: 0, end: 3, text: "Hello there, welcome to FLEXY AI today.", words: [
     { word: "Hello", start: 0, end: 0.35 }, { word: "there,", start: 0.36, end: 0.7 },
     { word: "welcome", start: 0.8, end: 1.2 }, { word: "to", start: 1.21, end: 1.35 },
