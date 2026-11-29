@@ -20,6 +20,7 @@ import { projectBeatMarkers } from "../lib/beatMarkers";
 import { proposeMusicTransitions } from "../lib/musicTransitionIntelligence";
 import { buildSpeechCaptionCues } from "../lib/speechCaptionLayout";
 import { VisualMediaInspector } from "./VisualMediaInspector";
+import { buildStorySequenceDraft } from "../lib/storySequenceDraft";
 import {
   buildRenderGraph, getTimelineDuration, validateTimelineDocument,
   type TimelineDocument, type CaptionStyle, type SavedCaptionPreset,
@@ -1011,6 +1012,8 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
         instruction: trimmed,
         project: { ...projectContext, timeline_document: doc },
         assets: assets.map(({ id, filename, mime_type, duration }) => ({ id, filename, mime_type, duration })),
+        transcript: transcription?.text ?? "",
+        transcriptSegments: transcription?.segments?.map(({ start, end, text }) => ({ start, end, text })) ?? [],
       });
       setDirectorPlan(plan);
       try {
@@ -1163,6 +1166,16 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
           <div className="director-result-heading"><strong>AI Director analysis</strong><span>{directorPlan.provider === "openai_compatible" ? `Model: ${directorPlan.model ?? "configured provider"}` : "Local planning mode"}</span></div>
           <p>{directorPlan.summary}</p>
           <ul>{directorPlan.suggestions.map((item, index) => <li key={`${item.kind}-${index}`}><strong>{item.title}</strong><span>{item.detail}</span></li>)}</ul>
+          {directorPlan.story_structure && <section className="story-structure" aria-label="Story Intelligence outline">
+            <div className="director-result-heading"><strong>Story Intelligence</strong><span>{directorPlan.story_structure.mode === "transcript_timed" ? "Timed transcript" : directorPlan.story_structure.mode === "transcript_guided" ? "Transcript-guided" : "Creative outline"}</span></div>
+            <ol>{directorPlan.story_structure.beats.map((beat) => <li key={beat.id}>
+              <strong>{beat.title}</strong><span>{beat.purpose}</span>
+              {typeof beat.start === "number" && typeof beat.end === "number" && <small>{beat.start.toFixed(2)}s to {beat.end.toFixed(2)}s</small>}
+              {beat.evidence && <q>{beat.evidence}</q>}
+            </li>)}</ol>
+            {directorPlan.story_structure.notes.map((note, index) => <small key={`story-note-${index}`}>{note}</small>)}
+            <small>{directorPlan.story_structure.notice}</small>
+          </section>}
           {directorPlan.warnings.map((warning, index) => <small key={index}>{warning}</small>)}
           <small>Suggested canvas: {directorPlan.aspect_ratio.label} · {directorPlan.aspect_ratio.width} × {directorPlan.aspect_ratio.height}</small>
         </div>}
@@ -1195,7 +1208,7 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
         </div>}
         <p className="command-disclaimer">The local command preview is rule-based and supports up to 8 ordered steps in one request. Separate steps with “then”, semicolons, or “and” before another editing action. Every step is previewed together and the full request is rejected if any step fails. The AI Director can also prepare a separate starter sequence. Configure FLEXY_AI_API_KEY on the backend for model-generated suggestions. No edit is applied until you approve it.</p>
       </section>
-      <VisualMediaInspector assets={assets} projectId={projectId}
+      <VisualMediaInspector assets={assets} projectId={projectId} storyBeats={directorPlan?.story_structure?.beats ?? []}
         onCreateEditPlan={(instruction) => { setCommandText(instruction); void runCommand(instruction); }}
         onAddShotToTimeline={(asset, sourceStart) => {
           const available = asset.duration === null ? 3 : Math.max(0, asset.duration - sourceStart);
@@ -1208,6 +1221,14 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
           setSelectedClip({ id: clip.id, type: "video" });
           setTab("video");
           setPlayhead(clip.timelineStart);
+        }}
+        onAddStorySequence={(shots) => {
+          const additions = buildStorySequenceDraft(shots, getTimelineDuration(doc), `story-sequence-${Date.now()}`);
+          if (!additions.length) return;
+          update({ ...doc, videoClips: [...doc.videoClips, ...additions] });
+          setSelectedClip({ id: additions[0].id, type: "video" });
+          setTab("video");
+          setPlayhead(additions[0].timelineStart);
         }} />
       <section className="caption-intelligence-panel" aria-label="Caption intelligence">
         <div className="timeline-quality-heading">

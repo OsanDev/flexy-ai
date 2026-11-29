@@ -201,7 +201,7 @@ class RenderingValidationTests(unittest.TestCase):
                 {"stored_name": "overlay.mp4", "mime_type": "video/mp4"},
             ]
             result = validate_render_graph({"clips": [
-                {"media_id": "base", "duration": 4, "timeline_start": 2, "track_index": 1},
+                {"media_id": "base", "duration": 4, "timeline_start": 2, "track_index": 0},
                 {"media_id": "overlay", "duration": 2, "timeline_start": 3, "track_index": 0, "transition": "crossfade"},
             ]})
             self.assertEqual(result["video_duration"], 6)
@@ -209,6 +209,20 @@ class RenderingValidationTests(unittest.TestCase):
             self.assertEqual(result["clips"][1]["transition"], "crossfade")
             for name in ("base.mp4", "overlay.mp4"):
                 (media_dir / name).unlink()
+            media_dir.rmdir()
+
+    def test_rejects_crossfade_without_same_track_overlap(self):
+        from app.rendering import validate_render_graph
+        with patch("app.rendering.storage.get_media", return_value={"stored_name": "clip.mp4", "mime_type": "video/mp4"}), patch("app.rendering.storage.MEDIA_DIR", Path("/tmp/flexy-test-crossfade-invalid")):
+            media_dir = Path("/tmp/flexy-test-crossfade-invalid")
+            media_dir.mkdir(exist_ok=True)
+            (media_dir / "clip.mp4").write_bytes(b"video")
+            with self.assertRaisesRegex(RenderValidationError, "Crossfade requires an overlapping earlier clip"):
+                validate_render_graph({"clips": [
+                    {"media_id": "a", "duration": 2, "timeline_start": 0, "track_index": 0},
+                    {"media_id": "b", "duration": 2, "timeline_start": 2, "track_index": 0, "transition": "crossfade"},
+                ]})
+            (media_dir / "clip.mp4").unlink()
             media_dir.rmdir()
 
     def test_legacy_video_clips_without_timeline_start_remain_sequential(self):
@@ -426,6 +440,96 @@ class RenderProgressTests(unittest.TestCase):
         finally:
             (media_dir / "clip.mp4").unlink(missing_ok=True)
             media_dir.rmdir()
+
+
+class CrossfadeRenderIntegrationTests(unittest.TestCase):
+    def test_real_mp4_crossfade_blends_outgoing_and_incoming_frames(self):
+        import shutil
+        import subprocess
+        import tempfile
+        from app.rendering import render_mp4
+
+        if not shutil.which("ffmpeg"):
+            self.skipTest("FFmpeg is required for the real MP4 crossfade test")
+        with tempfile.TemporaryDirectory(prefix="flexy-crossfade-") as directory:
+            root = Path(directory)
+            red = root / "red.mp4"
+            blue = root / "blue.mp4"
+            output = root / "crossfade.mp4"
+            for color, target in (("red", red), ("blue", blue)):
+                subprocess.run([
+                    "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                    "-f", "lavfi", "-i", f"color=c={color}:s=64x64:r=10:d=2",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p", str(target),
+                ], check=True)
+            graph = {
+                "clips": [
+                    {"path": str(red), "source_start": 0, "duration": 1.5,
+                     "timeline_start": 0, "track_index": 0, "transition": "none",
+                     "is_image": False, "opacity": 1.0, "scale": 1.0,
+                     "position_x": 0, "position_y": 0, "position_keyframes": []},
+                    {"path": str(blue), "source_start": 0, "duration": 1.0,
+                     "timeline_start": 1.0, "track_index": 0, "transition": "crossfade",
+                     "is_image": False, "opacity": 1.0, "scale": 1.0,
+                     "position_x": 0, "position_y": 0, "position_keyframes": []},
+                ],
+                "audio_clips": [], "captions": [], "video_duration": 2.0,
+                "width": 64, "height": 64, "frame_rate": 10, "video_bitrate": "500k",
+            }
+            render_mp4(graph, output)
+            frame = subprocess.run([
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-ss", "1.2",
+                "-i", str(output), "-frames:v", "1", "-f", "rawvideo",
+                "-pix_fmt", "rgb24", "pipe:1",
+            ], check=True, capture_output=True).stdout
+            self.assertEqual(len(frame), 64 * 64 * 3)
+            red_value, green_value, blue_value = frame[(32 * 64 + 32) * 3:(32 * 64 + 32) * 3 + 3]
+            # At the midpoint of the dissolve both source colors must contribute.
+            self.assertGreater(red_value, 60, (red_value, green_value, blue_value))
+            self.assertGreater(blue_value, 60, (red_value, green_value, blue_value))
+            self.assertLess(green_value, 80, (red_value, green_value, blue_value))
+
+
+class HighFrameRateRenderIntegrationTests(unittest.TestCase):
+    def test_real_mp4_export_preserves_120_fps_delivery(self):
+        import json
+        import shutil
+        import subprocess
+        import tempfile
+        from app.rendering import render_mp4
+
+        if not shutil.which("ffmpeg") or not shutil.which("ffprobe"):
+            self.skipTest("FFmpeg and FFprobe are required for the 120 FPS MP4 test")
+        with tempfile.TemporaryDirectory(prefix="flexy-120fps-") as directory:
+            root = Path(directory)
+            source = root / "source.mp4"
+            output = root / "delivery-120fps.mp4"
+            subprocess.run([
+                "ffmpeg", "-hide_banner", "-loglevel", "error", "-y",
+                "-f", "lavfi", "-i", "testsrc2=size=64x64:rate=120:duration=0.5",
+                "-c:v", "libx264", "-pix_fmt", "yuv420p", str(source),
+            ], check=True, capture_output=True, timeout=30)
+            graph = {
+                "clips": [{
+                    "path": str(source), "source_start": 0, "duration": 0.5,
+                    "timeline_start": 0, "track_index": 0, "transition": "none",
+                    "is_image": False, "opacity": 1.0, "scale": 1.0,
+                    "position_x": 0, "position_y": 0, "position_keyframes": [],
+                }],
+                "audio_clips": [], "captions": [], "video_duration": 0.5,
+                "width": 64, "height": 64, "frame_rate": 120, "video_bitrate": "2M",
+            }
+            render_mp4(graph, output)
+            probe = subprocess.run([
+                "ffprobe", "-v", "error", "-select_streams", "v:0",
+                "-show_entries", "stream=codec_name,width,height,r_frame_rate,avg_frame_rate",
+                "-of", "json", str(output),
+            ], check=True, capture_output=True, text=True, timeout=15)
+            video = json.loads(probe.stdout)["streams"][0]
+            self.assertEqual(video["codec_name"], "h264")
+            self.assertEqual((video["width"], video["height"]), (64, 64))
+            self.assertEqual(video["r_frame_rate"], "120/1")
+            self.assertEqual(video["avg_frame_rate"], "120/1")
 
 
 class RenderProcessControlTests(unittest.TestCase):

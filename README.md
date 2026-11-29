@@ -2,8 +2,8 @@
 
 **FLEXY AI** is a browser-based, multi-track video-editing application in active development. The project combines a React + TypeScript + Vite editor with a Python + FastAPI backend and FFmpeg-based media processing.
 
-> **Current package:** `4.6.0` (integrated local-run release candidate)  
-> **Verification status:** The working branch passes backend tests (572 passed), real FFmpeg MP4 smoke tests, frontend TypeScript/timeline checks, the Vite production build, and both mocked and live Playwright browser workflows. The live browser workflow registers an account, uploads a real video, edits the timeline, renders through the backend, and verifies the downloaded MP4 container. This is a verified development build, not a public-production certification.
+> **Current package:** `4.6.0` (integrated development release candidate)  
+> **Verification status:** GitHub Actions run [#251](https://github.com/OsanDev/flexy-ai/actions/runs/46266534323) passed all four jobs on commit `d55e113`. The backend suite reported 615 passed; the frontend typecheck, timeline tests and Vite production build passed; Docker images built and the Compose stack started with a healthy backend and working Nginx API proxy; and both mocked and live Playwright workflows passed, including a real MP4 download. This is a verified development build, not a public-production certification.
 
 > **Team walkthrough:** See [`docs/TEAM_DEMO_GUIDE_2026-11-27.md`](docs/TEAM_DEMO_GUIDE_2026-11-27.md) for a timed demo script, startup commands, verified checks, and release caveats.
 
@@ -233,23 +233,26 @@ This is a local development example. For persistent data, mount a durable volume
 
 ## Current limitations and release gates
 
-- Full React-aware TypeScript checking and the Vite production build have not been confirmed in the current development workspace because npm dependency installation was blocked by package-registry DNS/network availability.
-- The Playwright workflow uses mocked API responses; a live browser test from real upload through real MP4 download is still required.
+- CI verifies the frontend TypeScript check, timeline-core tests, Vite production build, Docker image builds, backend suite, real FFmpeg MP4 rendering, and mocked/live Playwright workflows. These automated checks do not replace manual testing on supported desktop and Android devices.
+- The live Playwright workflow covers registration, project creation, real media upload, timeline editing, backend rendering, and MP4 download in an isolated CI environment. It does not certify the deployed Railway services or production data.
+- The overlapping video crossfade has both render-graph coverage and a real MP4 pixel-level integration test. Audio crossfade behavior is not established by that test.
 - The API uses a fail-closed route allowlist. Registered project, media, render, and assistant endpoints are enabled only when their handlers enforce authenticated ownership; unknown or unreviewed `/api/` paths return HTTP `503`. State-changing browser requests also pass the global CSRF guard, with explicit origin/CSRF checks retained on authentication and subtitle-export routes.
-- Optional AI features require valid server-side provider credentials and network access.
-- The project has not completed a production security, scalability, accessibility, or deployment review.
+- Optional AI features require valid server-side provider credentials and network access. Provider-backed speech, vision, and AI planning features remain unavailable when their credentials or supported routes are not configured.
+- Email verification and password reset flows are implemented with hashed, expiring, single-use tokens and generic request responses. Registration, login, password-reset requests, and verification resends have basic SQLite-backed per-IP/per-identity throttles. Production still needs configured SMTP delivery, broader edge-level abuse protection, and operational monitoring. Referral reward qualification must not be mistaken for a complete account-verification or billing system.
+- The project has not completed a production security, scalability, accessibility, Android-device, or deployment review.
 
-Do not expose this development build to public users or store important source media in it until the release gates above are addressed. In particular, the current account flow does not include email verification, password reset, or abuse/rate-limit controls; the SQLite storage design is intended for a single-instance evaluation setup; and the editor footer explicitly identifies this as a development harness.
+Do not expose this development build to public users or store important source media in it until the release gates above are addressed. Email verification and password reset are implemented, but require configured SMTP delivery; current SQLite-backed throttles do not replace edge-level abuse protection. SQLite storage is intended for a single-instance evaluation setup, and the editor footer identifies this as a development harness. A Railway production inspection on 2026-11-29 found the frontend online but the backend offline after a failed health check. The verified working branch has not been promoted to that environment. Production remains unapproved until a Dockerfile-based backend deployment proves FFmpeg availability and `/data` persistence, and SMTP, HTTPS cookies, trusted origins, backups, monitoring and operational checks are configured.
 
 ## Continuous integration
 
 `.github/workflows/ci.yml` defines GitHub Actions checks for:
 
-1. Python compilation and the backend pytest suite, including real MP4 rendering.
+1. Python compilation and the backend pytest suite, including real FFmpeg MP4 rendering.
 2. Frontend dependency installation, TypeScript checking, timeline-core tests, and Vite production build.
-3. Playwright Chromium workflow using mocked API responses.
+3. Docker Compose configuration, backend/frontend image builds, full-stack startup, backend readiness, and the Nginx API proxy.
+4. Mocked and live Playwright Chromium workflows, including upload, timeline editing and real MP4 download.
 
-The workflow definition is included in this source package. Its presence does not mean a GitHub Actions run has passed. Check the repository's Actions tab for an actual run result.
+The latest recorded full pass is [run #251](https://github.com/OsanDev/flexy-ai/actions/runs/46266534323) on commit `d55e113`. CI verifies the working branch only; it does not deploy or certify the separate Railway production environment.
 
 ## Release notes
 

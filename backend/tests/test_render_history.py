@@ -17,6 +17,10 @@ def history_env(tmp_path, monkeypatch):
         json={"email": "render-history@example.test", "password": "correct-horse-battery-77"})
     assert response.status_code == 201, response.text
     owner_id = response.json()["id"]
+    with storage.connect() as db:
+        db.execute("UPDATE users SET email_verified_at=CURRENT_TIMESTAMP WHERE id=?", (owner_id,))
+        db.commit()
+    assert client.post("/api/auth/login", headers={"origin": "http://localhost:5173"}, json={"email": "render-history@example.test", "password": "correct-horse-battery-77"}).status_code == 200
     for project_id, name in (("project-a", "A"), ("project-b", "B")):
         created = client.post("/api/projects", json={"name": name, "project": {"id": project_id}, "expected_revision": 0})
         assert created.status_code == 200, created.text

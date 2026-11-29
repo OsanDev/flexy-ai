@@ -167,8 +167,11 @@ def _model_plan(instruction: str, assets: list[dict[str, Any]], project: dict[st
     return result
 
 def build_edit_plan(instruction: str, assets: list[dict[str, Any]], project: dict[str, Any] | None = None, transcript: str = "") -> dict[str, Any]:
-    project_data=project or {}
-    return _model_plan(instruction,assets,project_data,transcript) or _local_plan(instruction,assets,project_data,transcript)
+    project_data = project or {}
+    plan = _model_plan(instruction, assets, project_data, transcript) or _local_plan(instruction, assets, project_data, transcript)
+    from .story_intelligence import build_story_structure
+    plan["story_structure"] = build_story_structure(instruction, assets, transcript)
+    return plan
 
 
 def _build_timeline_draft(instruction: str, assets: list[dict[str, Any]], project: dict[str, Any]) -> dict[str, Any]:

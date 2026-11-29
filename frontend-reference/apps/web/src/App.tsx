@@ -3,6 +3,7 @@ import { ExportPanel } from "./components/ExportPanel";
 import { TimelineComposer } from "./components/TimelineComposer";
 import { AssetLibrary } from "./components/AssetLibrary";
 import { ProjectDashboard } from "./components/ProjectDashboard";
+import { ReferralRewards } from "./components/ReferralRewards";
 import type { MediaAsset } from "./lib/mediaApi";
 import { projectApi } from "./lib/projectApi";
 import type { TimelineDocument } from "./lib/timelineGraph";
@@ -45,7 +46,13 @@ async function authRequest(path: string, email: string, password: string) {
     method: "POST",
     credentials: "include",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({
+      email,
+      password,
+      ...(path === "register" && new URLSearchParams(window.location.search).get("ref")
+        ? { referral_code: new URLSearchParams(window.location.search).get("ref") }
+        : {}),
+    }),
   });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(payload.detail ?? `Authentication failed (${response.status})`);
@@ -55,6 +62,15 @@ async function authRequest(path: string, email: string, password: string) {
 export default function App() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetPassword, setResetPassword] = useState("");
+  const [resetNotice, setResetNotice] = useState("");
+  const [resetError, setResetError] = useState("");
+  const [authView, setAuthView] = useState<"login" | "forgot" | "reset" | "verify">(
+    new URLSearchParams(window.location.search).has("token") ? (window.location.pathname.includes("verify-email") ? "verify" : "reset") : "login"
+  );
+  const resetToken = new URLSearchParams(window.location.search).get("token") ?? "";
+  const verificationToken = authView === "verify" ? resetToken : "";
   const [signedIn, setSignedIn] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
   const [authUnavailable, setAuthUnavailable] = useState(false);
@@ -143,11 +159,83 @@ export default function App() {
     }
   };
 
+  const requestPasswordReset = async (event: FormEvent) => {
+    event.preventDefault();
+    setResetNotice("");
+    setResetError("");
+    try {
+      const response = await fetch(`${API_BASE}/api/auth/password-reset/request`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: resetEmail }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail ?? `Request failed (${response.status}).`);
+      setResetNotice(payload.message ?? "If an account exists for that email, reset instructions will be sent.");
+    } catch (cause) {
+      setResetError(cause instanceof Error ? cause.message : "Could not request a password reset.");
+    }
+  };
+
+  const confirmPasswordReset = async (event: FormEvent) => {
+    event.preventDefault();
+    setResetNotice("");
+    setResetError("");
+    if (!resetToken) {
+      setResetError("This reset link is missing its token. Request a new link.");
+      return;
+    }
+    try {
+      const response = await fetch(`${API_BASE}/api/auth/password-reset/confirm`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: resetToken, new_password: resetPassword }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail ?? `Password reset failed (${response.status}).`);
+      setResetNotice("Password updated. You can now sign in with your new password.");
+      setPassword("");
+      setResetPassword("");
+      setSignedIn(false);
+      setAccount("");
+      setAccountId("");
+      setAuthView("login");
+      window.history.replaceState({}, "", window.location.pathname);
+    } catch (cause) {
+      setResetError(cause instanceof Error ? cause.message : "Could not reset your password.");
+    }
+  };
+
+  const confirmEmailVerification = async () => {
+    setResetNotice(""); setResetError("");
+    if (!verificationToken) { setResetError("This verification link is missing its token. Request a new link."); return; }
+    try {
+      const response = await fetch(API_BASE + "/api/auth/email-verification/confirm", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token: verificationToken }) });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail ?? "Verification failed (" + response.status + ").");
+      setResetNotice("Email verified. You can now sign in."); setEmail(resetEmail); setPassword(""); setAuthView("login");
+      window.history.replaceState({}, "", window.location.pathname);
+    } catch (cause) { setResetError(cause instanceof Error ? cause.message : "Could not verify this email."); }
+  };
+
+  const resendEmailVerification = async () => {
+    setResetNotice(""); setResetError("");
+    try {
+      const response = await fetch(API_BASE + "/api/auth/email-verification/request", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: resetEmail || email }) });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.detail ?? "Request failed (" + response.status + ").");
+      setResetNotice(payload.message ?? "If the account needs verification, instructions will be sent.");
+    } catch (cause) { setResetError(cause instanceof Error ? cause.message : "Could not request a verification email."); }
+  };
+
   const signIn = async (event: FormEvent, mode: "login" | "register") => {
     event.preventDefault();
     setError("");
     try {
       const result = await authRequest(mode, email, password);
+      if (result.verification_required) { setResetEmail(result.email); setAuthView("verify"); setResetNotice(result.message ?? "Check your email for a verification link."); return; }
       setAccount(result.email);
       setAccountId(result.id);
       setSignedIn(true);
@@ -345,14 +433,49 @@ export default function App() {
         </section>
       ) : !signedIn ? (
         <section className="panel auth-panel">
-          <div className="panel-heading"><div><p className="eyebrow">YOUR WORKSPACE</p><h2>Sign in to continue</h2></div><span className="status-dot">● SECURE SESSION</span></div>
-          <form onSubmit={(event) => void signIn(event, "login")}>
-            <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" /></label>
-            <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={12} autoComplete="current-password" /></label>
-            <button className="primary" type="submit">Sign in <span>↗</span></button>
-            <button className="secondary" type="button" onClick={(event) => void signIn(event as unknown as FormEvent, "register")}>Create account</button>
-          </form>
-          {error && <p className="error" role="alert">{error}</p>}
+          {authView === "verify" ? (
+            <>
+              <div className="panel-heading"><div><p className="eyebrow">ACCOUNT SECURITY</p><h2>Verify your email</h2></div><span className="status-dot">● EMAIL CHECK</span></div>
+              <p className="hint">Open the one-time verification link sent to {resetEmail || email}. Links expire after 24 hours.</p>
+              {verificationToken && <button className="primary" type="button" onClick={() => void confirmEmailVerification()}>Verify email address</button>}
+              <button className="secondary" type="button" onClick={() => void resendEmailVerification()}>Resend verification email</button>
+              <button className="secondary" type="button" onClick={() => { setAuthView("login"); setResetError(""); setResetNotice(""); }}>Back to sign in</button>
+            </>
+          ) : authView === "forgot" ? (
+            <>
+              <div className="panel-heading"><div><p className="eyebrow">ACCOUNT RECOVERY</p><h2>Reset your password</h2></div><span className="status-dot">● SECURE LINK</span></div>
+              <p className="hint">Enter your account email. If it matches an account, we'll send a one-time reset link.</p>
+              <form onSubmit={(event) => void requestPasswordReset(event)}>
+                <label>Email<input type="email" value={resetEmail} onChange={(e) => setResetEmail(e.target.value)} required autoComplete="email" /></label>
+                <button className="primary" type="submit">Send reset link</button>
+                <button className="secondary" type="button" onClick={() => { setAuthView("login"); setResetError(""); setResetNotice(""); }}>Back to sign in</button>
+              </form>
+            </>
+          ) : authView === "reset" ? (
+            <>
+              <div className="panel-heading"><div><p className="eyebrow">ACCOUNT RECOVERY</p><h2>Choose a new password</h2></div><span className="status-dot">● ONE-TIME LINK</span></div>
+              <p className="hint">Choose at least 12 characters. Reset links expire after 30 minutes.</p>
+              <form onSubmit={(event) => void confirmPasswordReset(event)}>
+                <label>New password<input type="password" value={resetPassword} onChange={(e) => setResetPassword(e.target.value)} required minLength={12} maxLength={1024} autoComplete="new-password" /></label>
+                <button className="primary" type="submit">Update password</button>
+                <button className="secondary" type="button" onClick={() => { setAuthView("forgot"); setResetError(""); setResetNotice(""); }}>Request another link</button>
+              </form>
+            </>
+          ) : (
+            <>
+              <div className="panel-heading"><div><p className="eyebrow">YOUR WORKSPACE</p><h2>Sign in to continue</h2></div><span className="status-dot">● SECURE SESSION</span></div>
+              <form onSubmit={(event) => void signIn(event, "login")}>
+                <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" /></label>
+                <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={12} autoComplete="current-password" /></label>
+                <button className="primary" type="submit">Sign in <span>↗</span></button>
+                <button className="secondary" type="button" onClick={(event) => void signIn(event as unknown as FormEvent, "register")}>Create account</button>
+              </form>
+              <button className="auth-link" type="button" onClick={() => { setResetEmail(email); setAuthView("forgot"); setResetError(""); setResetNotice(""); }}>Forgot password?</button>
+            </>
+          )}
+          {error && authView === "login" && <p className="error" role="alert">{error}</p>}
+          {resetError && <p className="error" role="alert">{resetError}</p>}
+          {resetNotice && <p className="auth-notice" role="status">{resetNotice}</p>}
           <p className="hint">Use the backend API configured in <code>VITE_API_BASE_URL</code>. The API must allow this page's origin.</p>
         </section>
       ) : (
@@ -362,6 +485,7 @@ export default function App() {
             <button className="secondary" onClick={() => void signOut()}>Sign out</button>
           </div>
           <ProjectDashboard onOpen={(id) => { setProjectId(id); setGraphMode("timeline"); }} />
+          <ReferralRewards />
           {projectId.trim() && <button className="secondary dashboard-back" onClick={() => {
             setProjectId(""); setProjectLoaded(false); setProjectDocument(undefined);
             projectDocumentRef.current = undefined; setAssets([]);

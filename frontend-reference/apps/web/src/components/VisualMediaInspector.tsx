@@ -3,12 +3,15 @@ import type { MediaAsset } from "../lib/mediaApi";
 import { mediaApi, type SceneVisionResult } from "../lib/mediaApi";
 import { analyzePreviewPixels, type VisualProfile } from "../lib/visualMediaAnalysis";
 import { rankShots } from "../lib/visualShotRanking";
+import { matchStoryBeatsToFootage, type StoryBeatInput } from "../lib/storyFootageMatching";
 
 type Props = {
   assets: MediaAsset[];
   projectId: string;
+  storyBeats?: StoryBeatInput[];
   onCreateEditPlan?: (instruction: string) => void;
   onAddShotToTimeline?: (asset: MediaAsset, sourceStart: number) => void;
+  onAddStorySequence?: (shots: Array<{ asset: MediaAsset; sourceStart: number; duration: number; transition: "none" | "fade" | "crossfade"; transitionDuration?: number }>) => void;
 };
 type InspectedAsset = { asset: MediaAsset; url: string | null; profile: VisualProfile | null; error?: string };
 type StoryboardScene = {
@@ -17,7 +20,7 @@ type StoryboardScene = {
   visual_interest?: number; thumbnailUrl: string | null;
 };
 
-export function VisualMediaInspector({ assets, projectId, onCreateEditPlan, onAddShotToTimeline }: Props) {
+export function VisualMediaInspector({ assets, projectId, storyBeats = [], onCreateEditPlan, onAddShotToTimeline, onAddStorySequence }: Props) {
   const visualAssets = assets.filter((asset) => asset.mime_type.startsWith("image/") || asset.mime_type.startsWith("video/")).slice(0, 12);
   const [items, setItems] = useState<InspectedAsset[]>([]);
   const [loading, setLoading] = useState(false);
@@ -30,6 +33,11 @@ export function VisualMediaInspector({ assets, projectId, onCreateEditPlan, onAd
   const [framePreview, setFramePreview] = useState<{ assetId: string; timestamp: number; url: string } | null>(null);
   const [framePreviewBusy, setFramePreviewBusy] = useState<string | null>(null);
   const [visualWeight, setVisualWeight] = useState(25);
+  const [storySequenceOrder, setStorySequenceOrder] = useState<string[]>([]);
+  const [storySequenceDurations, setStorySequenceDurations] = useState<Record<string, number>>({});
+  const [removedStoryBeats, setRemovedStoryBeats] = useState<string[]>([]);
+  const [storySequenceTransitions, setStorySequenceTransitions] = useState<Record<string, "none" | "fade" | "crossfade">>({});
+  const [storySequenceTransitionDurations, setStorySequenceTransitionDurations] = useState<Record<string, number>>({});
   const storyboardUrls = useRef<string[]>([]);
 
   useEffect(() => () => {
@@ -248,6 +256,117 @@ export function VisualMediaInspector({ assets, projectId, onCreateEditPlan, onAd
         </div>
       </article>)}
     </div>
+    {storyBeats.length > 0 && visualAssets.some((asset) => storyboards[asset.id]?.some((scene) => scene.available)) && (() => {
+      const matches = matchStoryBeatsToFootage(storyBeats, visualAssets.flatMap((asset) => (storyboards[asset.id] ?? []).map((scene) => ({ ...scene, assetId: asset.id, assetName: asset.filename }))));
+      const sequence = matches.flatMap((match) => {
+        const asset = visualAssets.find((item) => item.id === match.assetId);
+        if (!asset || match.confidence === "weak") return [];
+        const remaining = asset.duration == null ? 3 : Math.max(0, asset.duration - match.timestamp);
+        const duration = Math.min(3, remaining);
+        return duration >= 0.5 ? [{ match, asset, duration }] : [];
+      });
+      return <div className="visual-shot-ranking" aria-label="Cross-asset story to footage matches">
+        <strong>Story-to-Footage · all video assets</strong>
+        <small>Each story beat is compared across every built storyboard. The best candidate is selected by shared wording in AI scene descriptions, visible subjects and actions. This is text overlap, not deep semantic or visual story understanding.</small>
+        {matches.map((match) => {
+          const sourceAsset = visualAssets.find((asset) => asset.id === match.assetId);
+          return <article key={match.beatId}>
+            <div><b>{match.beatTitle}</b><span>{match.score}/100 · {match.confidence}</span></div>
+            <small>Best source: {match.assetName ?? "Unknown asset"} · {match.timestamp.toFixed(1)}s</small>
+            <small>{match.reason}</small>
+            {match.matchedTerms.length > 0 && <small>Shared wording: {match.matchedTerms.join(", ")}</small>}
+            <div className="visual-shot-actions">
+              {sourceAsset && <button type="button" onClick={() => void previewShot(sourceAsset, match.timestamp)} disabled={framePreviewBusy === sourceAsset.id + ":" + match.timestamp || match.confidence === "weak"}>Preview best match</button>}
+              {sourceAsset && onAddShotToTimeline && <button type="button" disabled={match.confidence === "weak"} onClick={() => onAddShotToTimeline(sourceAsset, match.timestamp)}>Add suggested shot</button>}
+            </div>
+          </article>;
+        })}
+        {onAddStorySequence && <div className="visual-story-sequence" aria-label="Story sequence storyboard preview">
+          <strong>Proposed story sequence · {sequence.length - removedStoryBeats.filter((id) => sequence.some((item) => item.match.beatId === id)).length} of {storyBeats.length} beats</strong>
+          <small>Estimated sequence length: {sequence.filter(({ match }) => !removedStoryBeats.includes(match.beatId)).reduce((total, item) => {
+            const remaining = item.asset.duration == null ? 3 : Math.max(0, item.asset.duration - item.match.timestamp);
+            return total + Math.min(remaining, Math.max(0.5, storySequenceDurations[item.match.beatId] ?? item.duration));
+          }, 0).toFixed(1)}s · Strong and possible wording matches are arranged in story-beat order. Review before adding.</small>
+          {sequence
+            .filter(({ match }) => !removedStoryBeats.includes(match.beatId))
+            .sort((a, b) => {
+              const ai = storySequenceOrder.indexOf(a.match.beatId);
+              const bi = storySequenceOrder.indexOf(b.match.beatId);
+              return (ai < 0 ? sequence.findIndex((item) => item.match.beatId === a.match.beatId) : ai)
+                - (bi < 0 ? sequence.findIndex((item) => item.match.beatId === b.match.beatId) : bi);
+            })
+            .map(({ match, asset, duration }, index, ordered) => {
+              const remaining = asset.duration == null ? 3 : Math.max(0, asset.duration - match.timestamp);
+              const shotDuration = Math.min(remaining, Math.max(0.5, storySequenceDurations[match.beatId] ?? duration));
+              const sequenceStart = ordered.slice(0, index).reduce((total, item) => {
+                const itemRemaining = item.asset.duration == null ? 3 : Math.max(0, item.asset.duration - item.match.timestamp);
+                return total + Math.min(itemRemaining, Math.max(0.5, storySequenceDurations[item.match.beatId] ?? item.duration));
+              }, 0);
+              const storyboardFrame = (storyboards[asset.id] ?? []).find((scene) => Math.abs(scene.timestamp - match.timestamp) < 0.001);
+              return <article key={match.beatId}>
+                <b>{index + 1}. {match.beatTitle}</b>
+                <small>Sequence position {sequenceStart.toFixed(1)}s · shot length {shotDuration.toFixed(1)}s</small>
+                {storyboardFrame?.thumbnailUrl
+                  ? <img className="visual-storyboard-thumbnail" src={storyboardFrame.thumbnailUrl} alt={`Proposed shot for ${match.beatTitle} from ${asset.filename}`} loading="lazy" />
+                  : <div className="visual-storyboard-thumbnail-placeholder">No storyboard thumbnail available</div>}
+                <small>{asset.filename} · source {match.timestamp.toFixed(1)}s · {match.confidence} wording match</small>
+                <div className="visual-shot-actions">
+                  <button type="button" onClick={() => void previewShot(asset, match.timestamp)}
+                    disabled={framePreviewBusy === `${asset.id}:${match.timestamp}`}>
+                    {framePreviewBusy === `${asset.id}:${match.timestamp}` ? "Loading source frame…" : "Preview this shot"}
+                  </button>
+                </div>
+                <label>Shot duration
+                  <input aria-label={`Duration for ${match.beatTitle}`} type="number" min="0.5" max={remaining} step="0.1"
+                    value={shotDuration} onChange={(event) => {
+                      const value = Number(event.target.value);
+                      if (Number.isFinite(value)) setStorySequenceDurations((current) => ({ ...current, [match.beatId]: Math.min(remaining, Math.max(0.5, value)) }));
+                    }} />
+                </label>
+                <label>Transition into this shot
+                  <select aria-label={`Transition into ${match.beatTitle}`} value={storySequenceTransitions[match.beatId] ?? "none"}
+                    onChange={(event) => setStorySequenceTransitions((current) => ({ ...current, [match.beatId]: event.target.value === "crossfade" ? "crossfade" : event.target.value === "fade" ? "fade" : "none" }))}>
+                    <option value="none">Cut (recommended default)</option>
+                    <option value="fade">Fade through black</option>
+                    <option value="crossfade">Overlapping crossfade</option>
+                  </select>
+                </label>
+                {storySequenceTransitions[match.beatId] === "crossfade" && <label>Crossfade overlap
+                  <select aria-label={`Crossfade overlap for ${match.beatTitle}`} value={storySequenceTransitionDurations[match.beatId] ?? 0.5}
+                    onChange={(event) => setStorySequenceTransitionDurations((current) => ({ ...current, [match.beatId]: Number(event.target.value) }))}>
+                    <option value="0.25">0.25 seconds</option><option value="0.5">0.5 seconds</option><option value="0.75">0.75 seconds</option><option value="1">1 second</option><option value="1.5">1.5 seconds</option>
+                  </select>
+                </label>}
+                <small>Fade through black fades a shot in and out. Crossfade overlaps this shot with the previous shot on the same track.</small>
+                <div className="visual-shot-actions">
+                  <button type="button" disabled={index === 0} onClick={() => setStorySequenceOrder(ordered.map((item) => item.match.beatId).map((id, position, ids) => position === index ? ids[index - 1] : position === index - 1 ? ids[index] : id))}>Move up</button>
+                  <button type="button" disabled={index === ordered.length - 1} onClick={() => setStorySequenceOrder(ordered.map((item) => item.match.beatId).map((id, position, ids) => position === index ? ids[index + 1] : position === index + 1 ? ids[index] : id))}>Move down</button>
+                  <button type="button" onClick={() => setRemovedStoryBeats((current) => [...current, match.beatId])}>Remove</button>
+                </div>
+              </article>;
+            })}
+          <button type="button" disabled={!sequence.some(({ match }) => !removedStoryBeats.includes(match.beatId))} onClick={() => {
+            const approved = sequence
+              .filter(({ match }) => !removedStoryBeats.includes(match.beatId))
+              .sort((a, b) => {
+                const ai = storySequenceOrder.indexOf(a.match.beatId);
+                const bi = storySequenceOrder.indexOf(b.match.beatId);
+                return (ai < 0 ? sequence.findIndex((item) => item.match.beatId === a.match.beatId) : ai)
+                  - (bi < 0 ? sequence.findIndex((item) => item.match.beatId === b.match.beatId) : bi);
+              })
+              .map(({ asset, match, duration }) => {
+                const remaining = asset.duration == null ? 3 : Math.max(0, asset.duration - match.timestamp);
+                return { asset, sourceStart: match.timestamp, duration: Math.min(remaining, Math.max(0.5, storySequenceDurations[match.beatId] ?? duration)), transition: storySequenceTransitions[match.beatId] ?? "none", transitionDuration: storySequenceTransitionDurations[match.beatId] ?? 0.5 };
+              });
+            onAddStorySequence(approved);
+          }}>
+            Add reviewed sequence to timeline
+          </button>
+          {sequence.length < storyBeats.length && <small>Some beats need stronger scene evidence or a storyboard before they can be included. No clips are added automatically.</small>}
+        </div>}
+        <small>Build storyboards for multiple clips to unlock cross-asset comparisons. Weak matches require manual review and cannot be added.</small>
+      </div>;
+    })()}
     {loading && <small className="visual-media-loading">Inspecting media previews…</small>}
     {visualAssets.length > 12 && <small className="visual-media-loading">Showing the first 12 visual assets.</small>}
     <small className="visual-media-disclaimer">AI scene analysis is optional. Building a storyboard detects scene boundaries and sends up to six representative frames to the configured vision provider. It requires FLEXY_AI_API_KEY on the backend. Model descriptions can be wrong; verify them before editing. Images and pixel statistics remain local to the browser.</small>

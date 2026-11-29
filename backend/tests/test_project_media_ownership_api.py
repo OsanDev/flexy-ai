@@ -19,6 +19,10 @@ def _register(client, email):
         headers={"origin": "http://localhost:5173"},
     )
     assert response.status_code == 201
+    with storage.connect() as db:
+        db.execute("UPDATE users SET email_verified_at=CURRENT_TIMESTAMP WHERE email=?", (email,))
+        db.commit()
+    assert client.post("/api/auth/login", json={"email": email, "password": "a-long-secure-password"}, headers={"origin": "http://localhost:5173"}).status_code == 200
 
 
 def test_projects_and_media_are_isolated_between_accounts(tmp_path, monkeypatch):

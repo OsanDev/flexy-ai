@@ -11,7 +11,12 @@ def _register(client, email):
         headers={"origin": "http://localhost:5173"},
     )
     assert response.status_code == 201
-    return response.json()["id"]
+    user_id = response.json()["id"]
+    with storage.connect() as db:
+        db.execute("UPDATE users SET email_verified_at=CURRENT_TIMESTAMP WHERE id=?", (user_id,))
+        db.commit()
+    assert client.post("/api/auth/login", json={"email": email, "password": "a-long-secure-password"}, headers={"origin": "http://localhost:5173"}).status_code == 200
+    return user_id
 
 
 def _headers(client):

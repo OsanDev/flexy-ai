@@ -16,6 +16,16 @@ def setup_client(tmp_path, monkeypatch):
     return TestClient(main.app)
 
 
+def register_verified(client, email):
+    response = client.post("/api/auth/register", headers={"origin": ORIGIN}, json={"email": email, "password": "correct-horse-battery-77"})
+    assert response.status_code == 201, response.text
+    with storage.connect() as db:
+        db.execute("UPDATE users SET email_verified_at=CURRENT_TIMESTAMP WHERE email=?", (email,))
+        db.commit()
+    login = client.post("/api/auth/login", headers={"origin": ORIGIN}, json={"email": email, "password": "correct-horse-battery-77"})
+    assert login.status_code == 200, login.text
+
+
 def test_subtitle_export_requires_authenticated_session(tmp_path, monkeypatch):
     client = setup_client(tmp_path, monkeypatch)
     response = client.post("/api/subtitles/export", json={"segments": [], "format": "srt"})
@@ -24,22 +34,14 @@ def test_subtitle_export_requires_authenticated_session(tmp_path, monkeypatch):
 
 def test_subtitle_export_requires_csrf_token(tmp_path, monkeypatch):
     client = setup_client(tmp_path, monkeypatch)
-    registered = client.post(
-        "/api/auth/register", headers={"origin": ORIGIN},
-        json={"email": "captions@example.test", "password": "correct-horse-battery-77"},
-    )
-    assert registered.status_code == 201
+    register_verified(client, "captions@example.test")
     response = client.post("/api/subtitles/export", json={"segments": [], "format": "srt"})
     assert response.status_code == 403
 
 
 def test_authenticated_subtitle_export_supports_srt_and_vtt(tmp_path, monkeypatch):
     client = setup_client(tmp_path, monkeypatch)
-    registered = client.post(
-        "/api/auth/register", headers={"origin": ORIGIN},
-        json={"email": "subtitle-export@example.test", "password": "correct-horse-battery-77"},
-    )
-    assert registered.status_code == 201
+    register_verified(client, "subtitle-export@example.test")
     csrf = client.cookies.get("flexy_csrf")
     headers = {"origin": ORIGIN, "x-csrf-token": csrf}
     segments = [{"id": "caption-1", "start": 0, "end": 1.25, "text": "Hello FLEXY"}]

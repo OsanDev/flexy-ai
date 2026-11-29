@@ -11,6 +11,15 @@ services:
       FLEXY_VISION_MODEL: "${FLEXY_VISION_MODEL:-}"
       FLEXY_SPEECH_MODEL: "${FLEXY_SPEECH_MODEL:-whisper-1}"
       FLEXY_SPEECH_DIARIZATION_MODEL: "${FLEXY_SPEECH_DIARIZATION_MODEL:-}"
+      FLEXY_AI_ADVANCED_API_KEY: "${FLEXY_AI_ADVANCED_API_KEY:-}"
+      FLEXY_AI_ADVANCED_BASE_URL: "${FLEXY_AI_ADVANCED_BASE_URL:-https://api.z.ai/api/paas/v4}"
+      FLEXY_AI_ADVANCED_MODEL: "${FLEXY_AI_ADVANCED_MODEL:-glm-5.3-flash}"
+      FLEXY_SMTP_HOST: "${FLEXY_SMTP_HOST:-}"
+      FLEXY_SMTP_PORT: "${FLEXY_SMTP_PORT:-587}"
+      FLEXY_SMTP_USER: "${FLEXY_SMTP_USER:-}"
+      FLEXY_SMTP_PASSWORD: "${FLEXY_SMTP_PASSWORD:-}"
+      FLEXY_SMTP_FROM: "${FLEXY_SMTP_FROM:-}"
+      FLEXY_PUBLIC_APP_URL: "${FLEXY_PUBLIC_APP_URL:-}"
     volumes:
       - flexy_data:/data
     expose:
@@ -28,6 +37,8 @@ services:
       context: ./frontend-reference/apps/web
       args:
         VITE_API_BASE_URL: ""
+    environment:
+      API_UPSTREAM: "http://backend:8000"
     ports:
       - "8080:80"
     depends_on:

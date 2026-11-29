@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+import logging
 import shutil
 import os
 import mimetypes
@@ -17,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from . import storage
 from .auth_api import router as auth_router, current_user, _csrf_check
+from .referrals import router as referrals_router
 from .ai_director import build_edit_plan
 from .rendering import RenderCancelledError, RenderValidationError, render_mp4, validate_render_graph
 from .media_probe import MediaProbeError, MediaProbeUnavailable, probe_media
@@ -64,6 +66,7 @@ def _proxy_lock(media_id: str) -> Lock:
     with _proxy_locks_guard:
         return _proxy_locks.setdefault(media_id, Lock())
 app.include_router(auth_router)
+app.include_router(referrals_router)
 
 @app.middleware("http")
 async def fail_closed_unintegrated_routes(request, call_next):
@@ -76,7 +79,11 @@ async def fail_closed_unintegrated_routes(request, call_next):
     # mutation routes from silently omitting protection. Login/register perform
     # their own origin validation and do not have an authenticated session yet.
     if (path.startswith("/api/") and method not in {"GET", "HEAD", "OPTIONS"}
-            and path not in {"/api/auth/login", "/api/auth/register"}
+            and path not in {
+                "/api/auth/login", "/api/auth/register",
+                "/api/auth/password-reset/request", "/api/auth/password-reset/confirm",
+                "/api/auth/email-verification/request", "/api/auth/email-verification/confirm",
+            }
             and request.headers.get("origin")
             and request.cookies.get("flexy_session")):
         try:
@@ -90,6 +97,8 @@ async def fail_closed_unintegrated_routes(request, call_next):
 
     allowed = (
         path == "/api/health"
+        or (path == "/api/referrals/me" and method == "GET")
+        or (path == "/api/referrals/claim" and method == "POST")
         or path.startswith("/api/auth/")
         or (path == "/api/projects" and method in {"GET", "POST"})
         or (path.startswith("/api/projects/") and method == "GET" and path.count("/") == 3)
@@ -171,6 +180,7 @@ class EditRequest(BaseModel):
     project: dict[str, Any] = Field(default_factory=dict)
     assets: list[dict[str, Any]] = Field(default_factory=list)
     transcript: str = Field(default="", max_length=12000)
+    transcript_segments: list[dict[str, Any]] = Field(default_factory=list, max_length=5000)
 
 class RenderRequest(BaseModel):
     graph: dict[str, Any]
@@ -202,26 +212,37 @@ class SubtitleExportRequest(BaseModel):
     format: str = Field(default="srt", pattern="^(srt|vtt)$")
     include_speaker_labels: bool = False
 
+def _check_storage_directory_writable(directory: Path) -> None:
+    """Verify a mounted storage directory accepts a temporary create/delete cycle."""
+    probe = directory / f".flexy-health-{uuid.uuid4().hex}.tmp"
+    descriptor = os.open(probe, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    try:
+        os.close(descriptor)
+    finally:
+        probe.unlink(missing_ok=True)
+
+
 @app.get("/api/health")
 def health():
-    """Readiness probe for the API, SQLite database, persistent storage and FFmpeg."""
+    """Readiness probe for the API, SQLite database, writable storage and FFmpeg."""
     database_available = False
     storage_available = False
     try:
         storage.ensure_dirs()
-        storage_available = (
-            storage.DATA_DIR.is_dir()
-            and storage.MEDIA_DIR.is_dir()
-            and storage.RENDER_DIR.is_dir()
-        )
+        for directory in (storage.DATA_DIR, storage.MEDIA_DIR, storage.RENDER_DIR):
+            if not directory.is_dir():
+                raise NotADirectoryError(str(directory))
+            _check_storage_directory_writable(directory)
+        storage_available = True
         with storage.connect() as db:
             db.execute("SELECT 1").fetchone()
         database_available = True
-    except (OSError, RuntimeError):
-        pass
     except Exception:
-        # Keep infrastructure details out of the public health response.
-        pass
+        # Keep infrastructure details out of the public response, but retain the
+        # traceback in private service logs so failed readiness checks are diagnosable.
+        logging.getLogger(__name__).exception(
+            "FLEXY readiness probe failed while checking storage/database"
+        )
 
     ffmpeg_available = shutil.which("ffmpeg") is not None
     # The API's core media workflows require FFmpeg; report not-ready rather
@@ -236,6 +257,14 @@ def health():
         "ffmpeg_available": ffmpeg_available,
     }
     if not ready:
+        logging.getLogger(__name__).error(
+            "FLEXY readiness check not ready: database_available=%s "
+            "storage_available=%s ffmpeg_available=%s ffmpeg_path=%s",
+            database_available,
+            storage_available,
+            ffmpeg_available,
+            shutil.which("ffmpeg"),
+        )
         return Response(
             content=__import__("json").dumps(payload),
             status_code=503,
@@ -948,6 +977,9 @@ def plan_edit(request: EditRequest, http_request: Request, user=Depends(current_
         safe_assets.append({"id": asset_id, "type": kind, "duration": duration,
                             "filename": str(asset.get("filename", ""))[:180]})
     plan = build_edit_plan(request.instruction, safe_assets, project, request.transcript)
+    if request.transcript_segments:
+        from .story_intelligence import build_story_structure
+        plan["story_structure"] = build_story_structure(request.instruction, safe_assets, request.transcript, request.transcript_segments)
     plan["message"] = "Edit plan generated. Review suggestions before applying any timeline changes."
     return plan
 

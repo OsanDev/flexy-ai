@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import secrets
+import string
 from pathlib import Path
 from typing import Any
 
@@ -66,6 +68,24 @@ def init_db() -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_sessions_user_active
             ON sessions(user_id, revoked_at, expires_at);
+        CREATE TABLE IF NOT EXISTS password_reset_tokens (
+            token_hash TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            expires_at INTEGER NOT NULL,
+            used_at INTEGER,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_password_reset_user
+            ON password_reset_tokens(user_id, expires_at);
+        CREATE TABLE IF NOT EXISTS email_verification_tokens (
+            token_hash TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            expires_at INTEGER NOT NULL,
+            used_at INTEGER,
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_email_verification_user
+            ON email_verification_tokens(user_id, expires_at);
         CREATE TABLE IF NOT EXISTS projects (
             id TEXT PRIMARY KEY,
             owner_id TEXT REFERENCES users(id) ON DELETE CASCADE,
@@ -110,6 +130,14 @@ def init_db() -> None:
             FOREIGN KEY(project_id) REFERENCES projects(id)
         );
         """)
+        # Mark pre-existing accounts as verified once; new registrations remain unverified.
+        migration = "2026_11_28_mark_legacy_accounts_verified"
+        db.execute("CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)")
+        applied = db.execute("SELECT 1 FROM schema_migrations WHERE name=?", (migration,)).fetchone()
+        if not applied:
+            db.execute("UPDATE users SET email_verified_at=CURRENT_TIMESTAMP WHERE email_verified_at IS NULL")
+            db.execute("INSERT INTO schema_migrations(name) VALUES(?)", (migration,))
+
         project_columns = {row[1] for row in db.execute("PRAGMA table_info(projects)").fetchall()}
         if "owner_id" not in project_columns:
             # Legacy projects remain unowned. Never silently assign them to a new account.
@@ -130,6 +158,49 @@ def init_db() -> None:
         columns = {row[1] for row in db.execute("PRAGMA table_info(media)").fetchall()}
         if "metadata_json" not in columns:
             db.execute("ALTER TABLE media ADD COLUMN metadata_json TEXT NOT NULL DEFAULT '{}'")
+
+        user_columns = {row[1] for row in db.execute("PRAGMA table_info(users)").fetchall()}
+        if "referral_code" not in user_columns:
+            db.execute("ALTER TABLE users ADD COLUMN referral_code TEXT")
+        if "subscription_expires_at" not in user_columns:
+            db.execute("ALTER TABLE users ADD COLUMN subscription_expires_at INTEGER")
+        db.executescript("""
+            CREATE UNIQUE INDEX IF NOT EXISTS idx_users_referral_code
+                ON users(referral_code) WHERE referral_code IS NOT NULL;
+            CREATE TABLE IF NOT EXISTS referrals (
+                id TEXT PRIMARY KEY,
+                referrer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                referred_user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+                status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','qualified')),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                qualified_at TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_referrals_referrer ON referrals(referrer_id,status);
+            CREATE TABLE IF NOT EXISTS referral_rewards (
+                id TEXT PRIMARY KEY,
+                referral_id TEXT NOT NULL UNIQUE REFERENCES referrals(id) ON DELETE CASCADE,
+                referrer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                days INTEGER NOT NULL CHECK(days=2),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS referral_wallets (
+                user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+                available_days INTEGER NOT NULL DEFAULT 0 CHECK(available_days >= 0),
+                claimed_days INTEGER NOT NULL DEFAULT 0 CHECK(claimed_days BETWEEN 0 AND 30)
+            );
+        """)
+        for row in db.execute("SELECT id FROM users WHERE referral_code IS NULL").fetchall():
+            while True:
+                code = ''.join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(8))
+                try:
+                    db.execute("UPDATE users SET referral_code=? WHERE id=?", (code, row["id"]))
+                    break
+                except sqlite3.IntegrityError:
+                    continue
+        db.execute("""
+            INSERT OR IGNORE INTO referral_wallets(user_id)
+            SELECT id FROM users
+        """)
 
 def save_project(project_id: str, name: str, project: dict[str, Any],
                  expected_revision: int = 0) -> dict[str, Any]:

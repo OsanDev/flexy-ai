@@ -36,6 +36,20 @@ test("live browser workflow: register, upload media, edit timeline and download 
     await page.getByRole("button", { name: /create account/i }).click();
     await expect(page.getByText(email)).toBeVisible();
 
+    // Email delivery is intentionally not configured in CI. Mark this isolated
+    // test account verified in the ephemeral test database, then exercise the
+    // real sign-in, project, upload, timeline and MP4-export browser flow.
+    execFileSync("python", [
+      "-c",
+      "import sqlite3,sys; db=sqlite3.connect('/tmp/flexy-live-e2e-data/flexy.sqlite3'); db.execute('UPDATE users SET email_verified_at=CURRENT_TIMESTAMP WHERE email=?', (sys.argv[1],)); db.commit(); db.close()",
+      email,
+    ], { stdio: "pipe" });
+    await page.goto("/");
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password").fill(password);
+    await page.getByRole("button", { name: /sign in/i }).click();
+    await expect(page.getByText(email)).toBeVisible();
+
     await page.getByLabel("New project name").fill("Live MP4 verification");
     await page.getByRole("button", { name: /create project/i }).click();
     await expect(page.getByText("Project workspace")).toBeVisible();

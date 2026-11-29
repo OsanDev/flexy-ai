@@ -8,7 +8,7 @@ const root = resolve(new URL("..", import.meta.url).pathname);
 const temp = mkdtempSync(join(tmpdir(), "flexy-timeline-"));
 const tsc = process.env.TSC_BIN || "tsc";
 const result = spawnSync(tsc, [
-  "src/lib/timelineGraph.ts", "src/lib/timelineCommands.ts", "src/lib/audioAutomation.ts", "src/lib/audioMeter.ts", "src/lib/mediaValidation.ts", "src/lib/smartTimelineValidation.ts", "src/lib/beatMarkers.ts", "src/lib/musicTransitionIntelligence.ts", "src/lib/audioMixAssistant.ts", "src/lib/speechCaptionLayout.ts", "src/lib/dialoguePauseTrim.ts", "src/lib/dialogueTrimSync.ts",
+  "src/lib/timelineGraph.ts", "src/lib/timelineCommands.ts", "src/lib/audioAutomation.ts", "src/lib/audioMeter.ts", "src/lib/mediaValidation.ts", "src/lib/smartTimelineValidation.ts", "src/lib/beatMarkers.ts", "src/lib/musicTransitionIntelligence.ts", "src/lib/audioMixAssistant.ts", "src/lib/speechCaptionLayout.ts", "src/lib/dialoguePauseTrim.ts", "src/lib/dialogueTrimSync.ts", "src/lib/storyFootageMatching.ts", "src/lib/storySequenceDraft.ts",
   "--target", "ES2022", "--module", "commonjs", "--strict",
   "--skipLibCheck", "--outDir", temp,
 ], { cwd: root, encoding: "utf8" });
@@ -31,6 +31,64 @@ try {
   const { buildSpeechCaptionCues } = require(join(temp, "speechCaptionLayout.js"));
   const { trimDialoguePauses } = require(join(temp, "dialoguePauseTrim.js"));
   const { synchronizeDialogueAfterTrim } = require(join(temp, "dialogueTrimSync.js"));
+  const { matchStoryBeatsToFootage } = require(join(temp, "storyFootageMatching.js"));
+  const { buildStorySequenceDraft } = require(join(temp, "storySequenceDraft.js"));
+  const storyDraft = buildStorySequenceDraft([
+    { asset: { id: "video-a", mime_type: "video/mp4", duration: 8 }, sourceStart: 2, duration: 4, transition: "fade" },
+    { asset: { id: "image-b", mime_type: "image/png", duration: null }, sourceStart: 0, duration: 2, transition: "none" },
+    { asset: { id: "video-c", mime_type: "video/mp4", duration: 5 }, sourceStart: 4.7, duration: 2, transition: "none" },
+    { asset: { id: "video-edge", mime_type: "video/mp4", duration: 5 }, sourceStart: 4.5, duration: 2, transition: "none" },
+    { asset: { id: "video-d", mime_type: "video/mp4", duration: null }, sourceStart: 1, duration: 9, transition: "fade" },
+    { asset: { id: "video-e", mime_type: "video/mp4", duration: 4 }, sourceStart: -1, duration: 2, transition: "none" },
+  ], 12, "sequence-test");
+  if (storyDraft.length !== 3) throw new Error(`Story sequence draft should reject invalid media and source ranges: ${JSON.stringify(storyDraft)}`);
+  if (storyDraft[0].timelineStart !== 12 || storyDraft[0].duration !== 3 || storyDraft[0].transition !== "fade") throw new Error("Story sequence draft did not preserve the first approved shot");
+  if (storyDraft[1].timelineStart !== 15 || storyDraft[1].duration !== 0.5) throw new Error("Story sequence draft did not preserve a valid half-second source remainder");
+  if (storyDraft[2].timelineStart !== 15.5 || storyDraft[2].duration !== 3) throw new Error("Unknown-duration source should be conservatively capped to 3 seconds");
+  const storyExportDocument = {
+    videoClips: storyDraft, audioClips: [], captions: [],
+    width: 1920, height: 1080, frameRate: 30, exportPreset: "1080p", videoBitrate: "12M", ducking: false,
+  };
+  if (validateTimelineDocument(storyExportDocument).length) throw new Error(`Approved story sequence should pass timeline validation: ${validateTimelineDocument(storyExportDocument).join("; ")}`);
+  const storyExportGraph = buildRenderGraph(storyExportDocument);
+  if (storyExportGraph.clips.length !== 3 || storyExportGraph.clips[0].media_id !== "video-a"
+    || storyExportGraph.clips[0].transition !== "fade" || storyExportGraph.clips[1].timeline_start !== 15
+    || storyExportGraph.clips[2].timeline_start !== 15.5) {
+    throw new Error(`Approved story sequence was not preserved in the export graph: ${JSON.stringify(storyExportGraph.clips)}`);
+  }
+
+  const crossfadeDraft = buildStorySequenceDraft([
+    { asset: { id: "crossfade-a", mime_type: "video/mp4", duration: 8 }, sourceStart: 0, duration: 3, transition: "none" },
+    { asset: { id: "crossfade-b", mime_type: "video/mp4", duration: 8 }, sourceStart: 1, duration: 2, transition: "crossfade", transitionDuration: 0.75 },
+    { asset: { id: "crossfade-c", mime_type: "video/mp4", duration: 8 }, sourceStart: 2, duration: 2, transition: "crossfade", transitionDuration: 9 },
+  ], 20, "crossfade-sequence");
+  if (crossfadeDraft.length !== 3 || crossfadeDraft[0].timelineStart !== 20
+    || crossfadeDraft[1].timelineStart !== 22.25 || crossfadeDraft[1].transition !== "crossfade"
+    || crossfadeDraft[2].timelineStart !== 22.75 || crossfadeDraft[2].transition !== "crossfade") {
+    throw new Error(`Story sequence crossfades must create bounded timeline overlaps: ${JSON.stringify(crossfadeDraft)}`);
+  }
+  const crossfadeGraph = buildRenderGraph({ ...storyExportDocument, videoClips: crossfadeDraft });
+  if (crossfadeGraph.clips[1].timeline_start + crossfadeGraph.clips[1].duration <= crossfadeGraph.clips[2].timeline_start
+    || crossfadeGraph.clips[1].transition !== "crossfade") {
+    throw new Error("Story sequence crossfade overlap was not preserved in the render graph");
+  }
+  const defaultCrossfadeDraft = buildStorySequenceDraft([
+    { asset: { id: "default-crossfade-a", mime_type: "video/mp4", duration: 6 }, sourceStart: 0, duration: 2, transition: "none" },
+    { asset: { id: "default-crossfade-b", mime_type: "video/mp4", duration: 6 }, sourceStart: 0, duration: 2, transition: "crossfade" },
+  ], 0, "default-crossfade");
+  if (defaultCrossfadeDraft.length !== 2 || defaultCrossfadeDraft[1].timelineStart !== 1.5
+    || defaultCrossfadeDraft[1].transition !== "crossfade") {
+    throw new Error(`Omitted crossfade duration should use the safe 0.5s default: ${JSON.stringify(defaultCrossfadeDraft)}`);
+  }
+
+  if (buildStorySequenceDraft([], Number.NaN, "bad").length || buildStorySequenceDraft([], -1, "bad").length) throw new Error("Invalid timeline insertion positions must be rejected");
+  const invalidIdentityShots = buildStorySequenceDraft([
+    { asset: { id: "   ", mime_type: "video/mp4", duration: 5 }, sourceStart: 0, duration: 2, transition: "none" },
+    { asset: { id: "bad-type", mime_type: "video/mp4", duration: Number.NaN }, sourceStart: 0, duration: 2, transition: "none" },
+    { asset: { id: "good-id", mime_type: "video/mp4", duration: 5 }, sourceStart: 0, duration: 2, transition: "none" },
+  ], 0, "identity-test");
+  if (invalidIdentityShots.length !== 1 || invalidIdentityShots[0].mediaId !== "good-id") throw new Error("Story sequence must reject blank asset identities and invalid source durations");
+
   const speechCues = buildSpeechCaptionCues([{ id: "s1", start: 0, end: 3, text: "Hello there, welcome to FLEXY AI today.", words: [
     { word: "Hello", start: 0, end: 0.35 }, { word: "there,", start: 0.36, end: 0.7 },
     { word: "welcome", start: 0.8, end: 1.2 }, { word: "to", start: 1.21, end: 1.35 },
@@ -132,8 +190,12 @@ try {
   for (const contract of ["/api/assistant/smart-timeline", "transcript_segments", "target_duration", "X-CSRF-Token", "visual_score", "visual_signals"]) {
     if (!smartApiSource.includes(contract)) throw new Error(`Smart Timeline API contract is missing ${contract}`);
   }
+  const inspectorSource = await import("node:fs/promises").then(({ readFile }) => readFile(join(root, "src/components/VisualMediaInspector.tsx"), "utf8"));
+  for (const contract of ["Transition into this shot", "storySequenceTransitions", 'option value="fade"', "Fade through black", "Overlapping crossfade", "Crossfade overlap", "Crossfade overlaps this shot with the previous shot on the same track.", 'transition: storySequenceTransitions[match.beatId] ?? "none"', "Story sequence storyboard preview", "Sequence position", "storyboardFrame?.thumbnailUrl", "Estimated sequence length", "Preview this shot", "previewShot(asset, match.timestamp)"]) {
+    if (!inspectorSource.includes(contract)) throw new Error(`Story sequence transition review is missing ${contract}`);
+  }
   const composerSource = await import("node:fs/promises").then(({ readFile }) => readFile(join(root, "src/components/TimelineComposer.tsx"), "utf8"));
-  for (const contract of ["requestAudioBeatAnalysis", "aria-label=\"Music beat analysis\"", "beatAnalysis.beats", "beatTimes: beatAnalysis?.beats ?? []", "beat-marker-strip", "projectBeatMarkers", "timeline-beat-marker"]) {
+  for (const contract of ["requestAudioBeatAnalysis", "aria-label=\"Music beat analysis\"", "beatAnalysis.beats", "beatTimes: beatAnalysis?.beats ?? []", "beat-marker-strip", "projectBeatMarkers", "timeline-beat-marker", "buildStorySequenceDraft"]) {
     if (!composerSource.includes(contract)) throw new Error(`Visible beat-analysis workflow is missing ${contract}`);
   }
   const projectedBeats = projectBeatMarkers(
@@ -176,6 +238,53 @@ try {
   if (validateSmartTimelineDraft(overlappingDraft, smartAssets, 8).valid) throw new Error("Overlapping Smart Timeline shots were not rejected");
   const overlongAudio = { ...validSmartDraft, audio_clips: [{ assetId: "music-1", start: 0, sourceStart: 0, duration: 9, volume: 0.7 }] };
   if (validateSmartTimelineDraft(overlongAudio, smartAssets, 8).valid) throw new Error("Overlong Smart Timeline audio was not rejected");
+  const storyMatches = matchStoryBeatsToFootage([
+    { id: "beat-storm", title: "Storm runner", purpose: "runner storm", evidence: "storm runner" },
+    { id: "beat-cooking", title: "Prepare dinner", purpose: "Show food being prepared" },
+  ], [
+    { timestamp: 4.5, description: "A runner moves through heavy rain as storm clouds gather", objects: ["runner", "rain", "storm clouds"], actions: ["running"], available: true, confidence: 0.9 },
+    { timestamp: 8, description: "A chef chops vegetables in a kitchen", objects: ["chef", "vegetables"], actions: ["chopping"], available: true },
+    { timestamp: 2, description: "A runner in a storm", objects: ["runner"], actions: ["running"], available: false },
+  ]);
+  if (storyMatches.length !== 2 || storyMatches[0].timestamp !== 4.5 || storyMatches[0].confidence !== "strong" || !storyMatches[0].matchedTerms.includes("storm")) throw new Error(`Story-to-footage matching failed to explain its best semantic match: ${JSON.stringify(storyMatches)}`);
+  if (storyMatches[1].confidence !== "weak" || storyMatches[1].score !== 0) throw new Error("Story-to-footage matching overstated a scene with no shared wording");
+  const distinctBeatMatches = matchStoryBeatsToFootage(
+    [
+      { id: "beat-one", title: "Storm runner", purpose: "runner storm" },
+      { id: "beat-two", title: "Storm runner", purpose: "runner storm" },
+    ],
+    [
+      { timestamp: 1, description: "A runner in a storm", objects: ["runner", "storm"], actions: ["running"], available: true, assetId: "same", assetName: "same.mp4" },
+      { timestamp: 5, description: "A runner in storm clouds", objects: ["runner", "storm"], actions: ["running"], available: true, assetId: "same", assetName: "same.mp4" },
+    ],
+  );
+  if (distinctBeatMatches[0].timestamp === distinctBeatMatches[1].timestamp) {
+    throw new Error("One source scene was assigned to multiple story beats instead of reserving a distinct scene");
+  }
+  const limitedSceneMatches = matchStoryBeatsToFootage(
+    [
+      { id: "limited-one", title: "Storm runner", purpose: "runner storm" },
+      { id: "limited-two", title: "Storm runner", purpose: "runner storm" },
+    ],
+    [{ timestamp: 3, description: "A runner in a storm", objects: ["runner", "storm"], actions: ["running"], available: true, assetId: "only-source" }],
+  );
+  if (limitedSceneMatches[0].confidence === "weak" || limitedSceneMatches[1].confidence !== "weak") {
+    throw new Error("A single source scene must not be assigned to multiple story beats");
+  }
+  const crossAssetMatches = matchStoryBeatsToFootage(
+    [{ id: "cross-asset", title: "Storm runner", purpose: "runner in storm" }],
+    [
+      { timestamp: 2, description: "A runner on a track", objects: ["runner"], actions: ["running"], available: true, assetId: "asset-a", assetName: "first.mp4" },
+      { timestamp: 7, description: "A runner races through storm rain", objects: ["runner", "storm"], actions: ["racing"], available: true, assetId: "asset-b", assetName: "second.mp4" },
+    ],
+  );
+  if (crossAssetMatches[0].assetId !== "asset-b" || crossAssetMatches[0].assetName !== "second.mp4" || crossAssetMatches[0].timestamp !== 7) {
+    throw new Error(`Cross-asset story matching did not preserve the strongest source asset: ${JSON.stringify(crossAssetMatches)}`);
+  }
+  const emptyMatches = matchStoryBeatsToFootage([{ id: "empty", title: "Unknown", purpose: "", evidence: "" }], []);
+  if (emptyMatches[0].confidence !== "weak" || emptyMatches[0].score !== 0) throw new Error("Missing scene evidence should return an explicit weak match");
+  const disabledMatches = matchStoryBeatsToFootage([{ id: "disabled", title: "Runner", purpose: "running" }], [{ timestamp: 1, description: "Runner running", objects: ["runner"], actions: ["running"], available: false }]);
+  if (disabledMatches[0].score !== 0) throw new Error("Unavailable vision results must never be matched");
   process.stdout.write("Smart Timeline API contract and draft-safety checks passed.\n");
   process.stdout.write("Timeline core checks passed: move, trim/duration, audio level, validation, graph serialization, configurable ducking, volume automation normalization/interpolation, audio bus routing and mixer serialization, peak dBFS conversion, meter scaling, mixed-file upload validation, beat projection, beat-synced transition suggestions, dialogue-caption-synchronized music ducking automation, word-timed speech caption layout, duration, and invalid-command rollback.\n");
 } finally {
