@@ -75,12 +75,50 @@ jobs:
           arch: x86_64
           profile: pixel_2
           disable-animations: true
+          emulator-boot-timeout: 600
           script: |
+            set -euo pipefail
+            adb wait-for-device
+            for attempt in $(seq 1 180); do
+              if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+                break
+              fi
+              if [ "$attempt" -eq 180 ]; then
+                echo "Android emulator did not finish booting within 180 seconds"
+                adb devices -l
+                exit 1
+              fi
+              sleep 2
+            done
             adb install -r frontend-reference/apps/web/android/app/build/outputs/apk/debug/app-debug.apk
             adb shell monkey -p com.flexyai.editor 1
-            sleep 15
-            adb shell pidof com.flexyai.editor
+            for attempt in $(seq 1 60); do
+              if adb shell pidof com.flexyai.editor >/dev/null 2>&1; then
+                break
+              fi
+              if [ "$attempt" -eq 60 ]; then
+                echo "FLEXY AI process did not start"
+                adb logcat -d -t 1200
+                exit 1
+              fi
+              sleep 2
+            done
             adb shell dumpsys activity activities | grep -q "com.flexyai.editor"
+            echo "PASS: FLEXY AI installed and launched on the Android emulator"
+      - name: Capture emulator diagnostics on failure
+        if: failure()
+        run: |
+          adb devices -l || true
+          adb shell getprop sys.boot_completed || true
+          adb logcat -d -t 2000 > android-emulator-logcat.txt || true
+      - name: Upload emulator diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flexy-ai-android-emulator-diagnostics
+          path: android-emulator-logcat.txt
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Archive generated Android project
         working-directory: frontend-reference/apps/web/android
