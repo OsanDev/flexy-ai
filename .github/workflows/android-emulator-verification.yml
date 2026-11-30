@@ -56,11 +56,28 @@ jobs:
         working-directory: frontend-reference/apps/web
         run: npm run build
 
+      - name: Install Capacitor toolchain
+        working-directory: frontend-reference/apps/web
+        run: npm install --no-save --no-audit --no-fund @capacitor/core@^8 @capacitor/cli@^8 @capacitor/android@^8
+
       - name: Generate Android project
         working-directory: frontend-reference/apps/web
         env:
           CAPACITOR_SERVER_URL: https://flexy-ai-frontend-production.up.railway.app
         run: |
+          node --input-type=module <<'NODE'
+          import { writeFileSync } from "node:fs";
+          const config = {
+            appId: "com.flexyai.editor",
+            appName: "FLEXY AI",
+            webDir: "dist",
+            server: {
+              url: process.env.CAPACITOR_SERVER_URL,
+              cleartext: false
+            }
+          };
+          writeFileSync("capacitor.config.json", JSON.stringify(config, null, 2) + "\\n");
+          NODE
           npx cap add android
           npx cap sync android
 
