@@ -10,6 +10,11 @@ const line = (label, value) => console.log(`${label.padEnd(27)} ${value}`);
 console.log(`FLEXY AI frontend environment check (${packageJson.version})`);
 console.log('------------------------------------------------');
 line('Node.js', process.version);
+const nodeMajor = Number(process.versions.node.split('.')[0]);
+if (nodeMajor < 22) {
+  line('Node.js requirement', 'Node.js 22+ required for Capacitor 8');
+  missing.push('Node.js 22+');
+}
 try {
   line('npm', execFileSync('npm', ['--version'], { encoding: 'utf8' }).trim());
 } catch {
