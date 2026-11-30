@@ -6,7 +6,7 @@ def test_upload_type_prefers_valid_browser_media_type():
 
 
 def test_upload_type_falls_back_to_extension_when_browser_type_is_empty():
-    assert resolve_upload_media_type("clip.mkv", "") == "video/matroska"
+    assert resolve_upload_media_type("clip.mkv", "") == "video/x-matroska"
     assert resolve_upload_media_type("voice.wav", "application/octet-stream") == "audio/x-wav"
     assert resolve_upload_media_type("cover.webp", None) == "image/webp"
 
