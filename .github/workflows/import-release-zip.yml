@@ -1,8 +1,8 @@
 name: Import FLEXY AI release archive
 
+# This is a one-time/manual recovery workflow. The release ZIP is no longer
+# present on main, so running on every push only creates a guaranteed failure.
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -49,8 +49,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          # The connected GitHub App lacks the special Workflows permission.
-          # Keep workflow files out of this import commit; preserve the importer already on main.
+          # Keep workflow files out of the import commit.
           git reset -q -- .github/workflows
           if git diff --cached --quiet; then
             echo "No source changes to commit."
