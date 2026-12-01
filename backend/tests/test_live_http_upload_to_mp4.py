@@ -90,7 +90,7 @@ def test_live_http_upload_render_and_download(tmp_path, monkeypatch):
                 "clips": [{"media_id": media["id"], "source_start": 0,
                            "duration": 1.0, "timeline_start": 0}],
                 "audio_clips": [], "captions": [], "width": 640, "height": 360,
-                "frame_rate": 24, "video_bitrate": "1M",
+                "frame_rate": 24, "video_bitrate": "2M",
             }
             preflight = client.post(
                 f"/api/projects/{project_id}/render-preflight",
