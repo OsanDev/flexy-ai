@@ -3,7 +3,7 @@
 **FLEXY AI** is a browser-based, multi-track video-editing application in active development. The project combines a React + TypeScript + Vite editor with a Python + FastAPI backend and FFmpeg-based media processing.
 
 > **Current package:** `4.6.0` (integrated local-run release candidate)  
-> **Release status:** Ready for local setup and team evaluation after dependencies are installed; not certified for public production use. Backend and timeline tests are available, but the full frontend production build and a live browser upload-to-export workflow have not yet been verified in this environment.
+> **Release status:** Development release candidate. GitHub CI has passed backend tests (including the FFmpeg MP4 render smoke test), frontend TypeScript checking, Vite production build, timeline tests, and the mocked-API Playwright workflow. Android APK build and installation have passed, while emulator app-launch verification is still being corrected. A live browser upload-to-export workflow and production security review remain outstanding.
 
 > **Team walkthrough:** See [`docs/TEAM_DEMO_GUIDE_2026-11-27.md`](docs/TEAM_DEMO_GUIDE_2026-11-27.md) for a timed demo script, startup commands, verified checks, and release caveats.
 
@@ -229,7 +229,7 @@ This is a local development example. For persistent data, mount a durable volume
 
 ## Current limitations and release gates
 
-- Full React-aware TypeScript checking and the Vite production build have not been confirmed in the current development workspace because npm dependency installation was blocked by package-registry DNS/network availability.
+- The TypeScript check and Vite production build have passed in GitHub Actions. Local development may still require a successful npm dependency installation.
 - The Playwright workflow uses mocked API responses; a live browser test from real upload through real MP4 download is still required.
 - The API uses a fail-closed route allowlist. Registered project, media, render, and assistant endpoints are enabled only when their handlers enforce authenticated ownership; unknown or unreviewed `/api/` paths return HTTP `503`. State-changing browser requests also pass the global CSRF guard, with explicit origin/CSRF checks retained on authentication and subtitle-export routes.
 - Optional AI features require valid server-side provider credentials and network access.
