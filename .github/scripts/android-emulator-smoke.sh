@@ -3,6 +3,7 @@ set -euo pipefail
 
 APK="frontend-reference/apps/web/android/app/build/outputs/apk/debug/app-debug.apk"
 PACKAGE="com.flexyai.editor"
+ACTIVITY="$PACKAGE/.MainActivity"
 
 if [[ ! -f "$APK" ]]; then
   echo "APK not found: $APK"
@@ -15,12 +16,9 @@ adb wait-for-device
 booted=""
 for attempt in $(seq 1 120); do
   booted="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-  if [[ "$booted" == "1" ]]; then
-    break
-  fi
+  if [[ "$booted" == "1" ]]; then break; fi
   sleep 3
 done
-
 if [[ "$booted" != "1" ]]; then
   echo "Android emulator did not finish booting"
   adb logcat -d -t 2000 || true
@@ -36,7 +34,6 @@ for attempt in $(seq 1 120); do
   fi
   sleep 3
 done
-
 if [[ "$package_ready" != "true" ]]; then
   echo "Android package manager did not become ready"
   adb logcat -d -t 2000 || true
@@ -44,46 +41,43 @@ if [[ "$package_ready" != "true" ]]; then
 fi
 
 echo "Installing FLEXY AI APK..."
-installed=false
-for attempt in 1 2 3; do
-  if adb install -r "$APK"; then
-    installed=true
-    break
-  fi
-  echo "APK installation attempt $attempt failed; reconnecting and retrying"
-  adb reconnect offline || true
-  adb wait-for-device
-  sleep 15
-done
+adb install -r "$APK"
 
-if [[ "$installed" != "true" ]]; then
-  echo "FLEXY AI APK installation failed after retries"
+echo "Resolving installed app activity..."
+adb shell cmd package resolve-activity --brief "$PACKAGE" || true
+echo "Launching FLEXY AI activity..."
+launch_output=""
+for attempt in 1 2 3; do
+  if launch_output="$(adb shell am start -W -n "$ACTIVITY" 2>&1)"; then
+    printf '%s\n' "$launch_output"
+    if grep -q "Status: ok" <<<"$launch_output"; then break; fi
+  fi
+  echo "Explicit activity launch attempt $attempt did not confirm success"
+  sleep 8
+done
+if ! grep -q "Status: ok" <<<"$launch_output"; then
+  echo "FLEXY AI activity did not report a successful launch"
+  adb shell dumpsys package "$PACKAGE" | tail -n 100 || true
   adb logcat -d -t 2000 || true
   exit 1
 fi
 
-echo "Launching FLEXY AI..."
-adb shell monkey -p "$PACKAGE" 1
-
-launched=false
-for attempt in $(seq 1 60); do
-  if adb shell pidof "$PACKAGE" >/dev/null 2>&1; then
-    launched=true
+echo "Waiting for FLEXY AI process and foreground activity..."
+app_ready=false
+for attempt in $(seq 1 120); do
+  pid="$(adb shell pidof "$PACKAGE" 2>/dev/null | tr -d '\r' || true)"
+  resumed="$(adb shell dumpsys activity activities 2>/dev/null | grep -E 'mResumedActivity|topResumedActivity' | grep -F "$PACKAGE" || true)"
+  if [[ -n "$pid" && -n "$resumed" ]]; then
+    app_ready=true
     break
   fi
   sleep 2
 done
-
-if [[ "$launched" != "true" ]]; then
-  echo "FLEXY AI process did not start"
+if [[ "$app_ready" != "true" ]]; then
+  echo "FLEXY AI did not remain in the foreground"
+  adb shell dumpsys activity activities | tail -n 120 || true
   adb logcat -d -t 2000 || true
   exit 1
 fi
 
-if ! adb shell dumpsys activity activities | grep -q "$PACKAGE"; then
-  echo "FLEXY AI process started but its activity was not confirmed"
-  adb logcat -d -t 2000 || true
-  exit 1
-fi
-
-echo "PASS: FLEXY AI installed and launched on Android emulator"
+echo "PASS: FLEXY AI installed and launched on Android emulator (PID $pid)"
