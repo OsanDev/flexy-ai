@@ -11,7 +11,8 @@ FROM nginx:1.27-alpine
 RUN apk add --no-cache ca-certificates
 # Render only the shared proxy secret at startup; preserve Nginx runtime variables.
 ENV FLEXY_TRUSTED_PROXY_SECRET=""
-ENV NGINX_ENVSUBST_FILTER=^FLEXY_TRUSTED_PROXY_SECRET$
+ENV FLEXY_BACKEND_UPSTREAM=https://flexy-ai-backend-production.up.railway.app
+ENV NGINX_ENVSUBST_FILTER=^(FLEXY_TRUSTED_PROXY_SECRET|FLEXY_BACKEND_UPSTREAM)$
 COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 80
