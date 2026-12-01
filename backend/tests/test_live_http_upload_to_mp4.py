@@ -89,7 +89,7 @@ def test_live_http_upload_render_and_download(tmp_path, monkeypatch):
             graph = {
                 "clips": [{"media_id": media["id"], "source_start": 0,
                            "duration": 1.0, "timeline_start": 0}],
-                "audio_clips": [], "captions": [], "width": 640, "height": 360,
+                "audio_clips": [], "captions": [], "width": 1280, "height": 720,
                 "frame_rate": 24, "video_bitrate": "2M",
             }
             preflight = client.post(
@@ -130,7 +130,7 @@ def test_live_http_upload_render_and_download(tmp_path, monkeypatch):
             report = json.loads(probe_result.stdout)
             video = next(stream for stream in report["streams"] if stream.get("codec_name"))
             assert video["codec_name"] == "h264"
-            assert (video["width"], video["height"]) == (640, 360)
+            assert (video["width"], video["height"]) == (1280, 720)
             assert video["r_frame_rate"] == "24/1"
             assert "mp4" in report["format"]["format_name"]
     finally:
