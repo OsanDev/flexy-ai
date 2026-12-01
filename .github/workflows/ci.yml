@@ -100,7 +100,8 @@ jobs:
 
       - name: Validate production NGINX TLS configuration
         run: |
-          docker run --rm --entrypoint nginx flexy-ai-frontend:latest -t
+          # Run the image entrypoint so its envsubst step renders the NGINX template first.
+          docker run --rm flexy-ai-frontend:latest nginx -t
 
       - name: Smoke-test proxied auth, project creation and media upload
         run: |
