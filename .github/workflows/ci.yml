@@ -188,7 +188,7 @@ jobs:
 
       - name: Install Playwright Chromium and FFmpeg
         run: |
-          npx playwright install --with-deps chromium
+          npx playwright install chromium
           sudo apt-get update
           sudo apt-get install -y ffmpeg
 
