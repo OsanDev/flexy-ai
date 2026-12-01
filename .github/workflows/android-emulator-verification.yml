@@ -97,61 +97,7 @@ jobs:
           profile: pixel_2
           emulator-boot-timeout: 600
           disable-animations: true
-          script: |
-            set -eu
-            APK="frontend-reference/apps/web/android/app/build/outputs/apk/debug/app-debug.apk"
-            adb wait-for-device
-            test "$(adb shell getprop sys.boot_completed | tr -d '\\r')" = "1"
-
-            # TCG boot can report complete before Android's package service is responsive.
-            package_ready=false
-            for attempt in $(seq 1 90); do
-              if adb shell cmd package list packages >/dev/null 2>&1; then
-                package_ready=true
-                break
-              fi
-              sleep 3
-            done
-            if [ "$package_ready" != "true" ]; then
-              echo "Android package manager did not become ready"
-              adb logcat -d -t 2000
-              exit 1
-            fi
-
-            installed=false
-            for attempt in 1 2 3; do
-              if adb install -r "$APK"; then
-                installed=true
-                break
-              fi
-              echo "APK installation attempt $attempt failed; reconnecting and retrying"
-              adb reconnect offline || true
-              adb wait-for-device
-              sleep 15
-              adb shell cmd package list packages >/dev/null 2>&1 || true
-            done
-            if [ "$installed" != "true" ]; then
-              echo "FLEXY AI APK installation failed after retries"
-              adb logcat -d -t 2000
-              exit 1
-            fi
-
-            adb shell monkey -p com.flexyai.editor 1
-            launched=false
-            for attempt in $(seq 1 60); do
-              if adb shell pidof com.flexyai.editor >/dev/null 2>&1; then
-                launched=true
-                break
-              fi
-              sleep 2
-            done
-            if [ "$launched" != "true" ]; then
-              echo "FLEXY AI process did not start"
-              adb logcat -d -t 2000
-              exit 1
-            fi
-            adb shell dumpsys activity activities | grep -q "com.flexyai.editor"
-            echo "PASS: FLEXY AI installed and launched on Android emulator"
+          script: bash .github/scripts/android-emulator-smoke.sh
 
       - name: Archive Android debug artifacts
         if: success()
