@@ -39,6 +39,31 @@ def connect() -> sqlite3.Connection:
     db.row_factory = sqlite3.Row
     return db
 
+
+def consume_auth_rate_limit(rate_key: str, limit: int, window_seconds: int,
+                            now: int | None = None) -> int:
+    """Atomically consume one authentication attempt; return retry delay or zero."""
+    import time
+    timestamp = int(time.time()) if now is None else int(now)
+    with connect() as db:
+        row = db.execute("""
+            INSERT INTO auth_rate_limits(rate_key, window_start, window_seconds, attempts)
+            VALUES (?, ?, ?, 1)
+            ON CONFLICT(rate_key) DO UPDATE SET
+                attempts = CASE
+                    WHEN auth_rate_limits.window_start + auth_rate_limits.window_seconds <= excluded.window_start
+                    THEN 1 ELSE auth_rate_limits.attempts + 1 END,
+                window_start = CASE
+                    WHEN auth_rate_limits.window_start + auth_rate_limits.window_seconds <= excluded.window_start
+                    THEN excluded.window_start ELSE auth_rate_limits.window_start END,
+                window_seconds = excluded.window_seconds
+            RETURNING attempts, window_start
+        """, (rate_key, timestamp, int(window_seconds))).fetchone()
+        db.execute("DELETE FROM auth_rate_limits WHERE window_start < ?", (timestamp - 86400,))
+        if row["attempts"] <= int(limit):
+            return 0
+        return max(1, int(row["window_start"]) + int(window_seconds) - timestamp)
+
 class ProjectVersionConflict(Exception):
     """Raised when a save is based on an outdated cloud revision."""
 
@@ -54,6 +79,14 @@ def init_db() -> None:
             email_verified_at TEXT,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
         );
+        CREATE TABLE IF NOT EXISTS auth_rate_limits (
+            rate_key TEXT PRIMARY KEY,
+            window_start INTEGER NOT NULL,
+            window_seconds INTEGER NOT NULL,
+            attempts INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_auth_rate_limits_window
+            ON auth_rate_limits(window_start);
         CREATE TABLE IF NOT EXISTS sessions (
             id TEXT PRIMARY KEY,
             user_id TEXT NOT NULL,
