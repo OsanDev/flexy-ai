@@ -20,12 +20,10 @@ This is the shared delivery plan for FLEXY AI. A milestone is complete only afte
 
 ## Current verification status
 
-- The Android workflow previously built the debug APK successfully, but its emulator did not boot because the runner was configured to disable acceleration without enabling software emulation.
-- The workflow has been updated to allow the Android emulator's software fallback. A new run is in progress; Android is not yet verified.
-- Backend and browser CI quality gates have been added. Their first full results are pending.
-- The existing browser E2E scenario mocks the API. A separate real-backend end-to-end verification remains required.
-- The backend README explicitly notes that production security and operations review is outstanding. Do not treat the current development deployment as production-approved.
+- Backend CI passed on commit `05a11edd1aca1b673d0cb8309bb83e0d0a80bd47`, including Python compilation, the pytest suite, and the real FFmpeg MP4 render smoke test.
+- Frontend CI passed on the same commit, including TypeScript checking, Vite production build, timeline-core tests, and the Playwright browser workflow. The Playwright workflow uses mocked API responses.
+- Android debug APK assembly and installation succeeded on the emulator on commit `05a11edd1aca1b673d0cb8309bb83e0d0a80bd47`. The app launch smoke check failed because the software-emulated device became CPU-saturated and the Monkey launch command aborted before the app process could be confirmed.
+- The Android workflow now uses a standalone smoke-test script, an explicit Capacitor MainActivity launch, and a lighter default emulator image. Verification is pending on commit `088b4436f0f6bba3221a6c0b405d92bfd8cabcbb`.
+- The browser E2E scenario mocks API responses. A separate live-backend end-to-end verification remains required.
+- The development backend has not completed a production security or operational review. Do not treat the current development deployment as production-approved.
 
-## Release gate
-
-The app is ready for the UI-design and release-polish phase only after the functional, backend, real-media export, security, and Android acceptance checks above have passed. Any skipped test must be listed as a known limitation rather than silently counted as a pass.
