@@ -68,11 +68,7 @@ jobs:
           const config = {
             appId: "com.flexyai.editor",
             appName: "FLEXY AI",
-            webDir: "dist",
-            server: {
-              url: process.env.CAPACITOR_SERVER_URL,
-              cleartext: false
-            }
+            webDir: "dist"
           };
           writeFileSync("capacitor.config.json", JSON.stringify(config, null, 2) + "\n");
           NODE
