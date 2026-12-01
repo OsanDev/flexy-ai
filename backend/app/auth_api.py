@@ -1,5 +1,5 @@
 from __future__ import annotations
-import hmac, os, secrets
+import hashlib, hmac, os, secrets
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from . import storage
@@ -30,6 +30,25 @@ def _csrf_check(request: Request):
     if not a or not b or not hmac.compare_digest(a, b):
         raise HTTPException(403, "CSRF validation failed.")
 
+def _consume_limit(request: Request, scope: str, identity: str, limit: int, window: int):
+    # Store only a digest so raw email addresses and client addresses are not
+    # retained in the rate-limit table.
+    digest = hashlib.sha256(f"{scope}:{identity}".encode("utf-8")).hexdigest()
+    retry_after = storage.consume_auth_rate_limit(f"{scope}:{digest}", limit, window)
+    if retry_after:
+        raise HTTPException(429, "Too many authentication attempts. Please try again later.",
+                            headers={"Retry-After": str(retry_after)})
+
+def _rate_limit(request: Request, payload: Credentials, action: str):
+    client_ip = request.client.host if request.client else "unknown"
+    email = payload.email.strip().lower()
+    if action == "login":
+        _consume_limit(request, "login-ip", client_ip, 20, 15 * 60)
+        _consume_limit(request, "login-email", email, 8, 15 * 60)
+    else:
+        _consume_limit(request, "register-ip", client_ip, 8, 60 * 60)
+        _consume_limit(request, "register-email", email, 3, 60 * 60)
+
 def current_user(request: Request):
     db = storage.connect()
     try:
@@ -51,6 +70,7 @@ def _issue(response: Response, token: str):
 @router.post("/register", status_code=201)
 def register(payload: Credentials, request: Request, response: Response):
     _origin_check(request)
+    _rate_limit(request, payload, "register")
     db = storage.connect()
     try:
         user = create_user(db, payload.email, payload.password)
@@ -67,6 +87,7 @@ def register(payload: Credentials, request: Request, response: Response):
 @router.post("/login")
 def login(payload: Credentials, request: Request, response: Response):
     _origin_check(request)
+    _rate_limit(request, payload, "login")
     db = storage.connect()
     try:
         user = authenticate(db, payload.email, payload.password)
