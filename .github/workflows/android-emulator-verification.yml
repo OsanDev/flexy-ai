@@ -62,8 +62,6 @@ jobs:
 
       - name: Generate Android project
         working-directory: frontend-reference/apps/web
-        env:
-          CAPACITOR_SERVER_URL: https://flexy-ai-frontend-production.up.railway.app
         run: |
           node --input-type=module <<'NODE'
           import { writeFileSync } from "node:fs";
