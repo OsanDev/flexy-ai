@@ -20,10 +20,11 @@ This is the shared delivery plan for FLEXY AI. A milestone is complete only afte
 
 ## Current verification status
 
-- Backend CI passed on commit `05a11edd1aca1b673d0cb8309bb83e0d0a80bd47`, including Python compilation, the pytest suite, and the real FFmpeg MP4 render smoke test.
-- Frontend CI passed on the same commit, including TypeScript checking, Vite production build, timeline-core tests, and the Playwright browser workflow. The Playwright workflow uses mocked API responses.
-- Android debug APK assembly and installation succeeded on the emulator on commit `05a11edd1aca1b673d0cb8309bb83e0d0a80bd47`. The app launch smoke check failed because the software-emulated device became CPU-saturated and the Monkey launch command aborted before the app process could be confirmed.
-- The Android workflow now uses a standalone smoke-test script, an explicit Capacitor MainActivity launch, and a lighter default emulator image. Verification is pending on commit `088b4436f0f6bba3221a6c0b405d92bfd8cabcbb`.
-- The browser E2E scenario mocks API responses. A separate live-backend end-to-end verification remains required.
+- Frontend CI and backend CI passed on commit `252d5459f2b321aac9de4b1e172e6ff98d46f65c` (workflow run [46651869336](https://github.com/OsanDev/flexy-ai/actions/runs/46651869336)).
+- Android debug APK assembly, emulator installation, explicit app launch, and foreground-process smoke check all passed on the same commit (workflow run [46651869825](https://github.com/OsanDev/flexy-ai/actions/runs/46651869825)).
+- The Android workflow uploaded artifact `flexy-ai-android-debug` (4,218,128 bytes; SHA-256 `0eb0aa4d2c7b39ac383c99731944b787975a54d3dc743eabe5eb4ccc585a9e81`). It expires on 2026-12-15. This is a debug artifact, not a production-signed release.
+- Backend CI includes the backend test suite and real FFmpeg media-render checks. A prior live HTTP test exercised upload, render queueing, MP4 download and ffprobe validation. Browser Playwright E2E still uses mocked API responses; a full real-browser-to-deployed-backend workflow remains outstanding.
+- Authentication login/register rate limits currently use the backend's socket peer address. The deployed frontend Nginx proxies API calls to the backend's public Railway domain, so the backend may see the frontend/edge proxy rather than the original visitor. The correct trusted client-IP path needs an architecture-level fix before production approval. Do not trust arbitrary forwarded headers.
+- Railway's public edge overwrites `X-Real-IP` and `X-Forwarded-For`, but private-network requests bypass that sanitization. Uvicorn only trusts its configured proxy headers and does not consume `X-Real-IP` by itself. See [Railway networking specifications](https://docs.railway.com/networking/public-networking/specs-and-limits) and [Uvicorn proxy documentation](https://uvicorn.dev/deployment/).
+- The `FLEXY_DATA_DIR=/data` persistent-volume correction and Android local-web-assets configuration are present on `main`, but `main` has not been deployed to Railway. Production data-path behavior and live frontend/backend integration therefore remain unverified.
 - The development backend has not completed a production security or operational review. Do not treat the current development deployment as production-approved.
-
