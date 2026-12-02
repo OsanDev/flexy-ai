@@ -494,7 +494,10 @@ async def upload_media(project_id: str, file: UploadFile = File(...), user=Depen
                             507, "Server storage reserve reached. Upload stopped safely."
                         )
                     output.write(chunk)
-    except Exception:
+    except BaseException:
+        # Task cancellation is not an Exception on supported Python versions.
+        # Catch it here as well so an interrupted stream cannot leave a partial
+        # media file on the persistent volume, then preserve cancellation.
         destination.unlink(missing_ok=True)
         raise
     finally:
