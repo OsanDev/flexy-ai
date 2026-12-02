@@ -208,10 +208,11 @@ jobs:
       - name: Install frontend dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Install Playwright Chromium and verify media tools
+      - name: Install Playwright Chromium and FFmpeg
         run: |
           npx playwright install chromium
-          # GitHub's ubuntu-24.04 runner image includes FFmpeg and FFprobe.
+          # Install only the media tools required by the live upload-to-MP4 browser test.
+          sudo apt-get install -y --no-install-recommends ffmpeg
           ffmpeg -version
           ffprobe -version
 
