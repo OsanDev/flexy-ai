@@ -151,6 +151,8 @@ def build_smart_timeline(
         shot_cap = max_shot_duration or 15.0
         shot_floor = min_shot_duration or 0.0
         paced_preferred = preferred * candidate["pacing_factor"]
+        if style == "highlights":
+            paced_preferred = min(2.5, paced_preferred)
         desired = min(candidate["scene_length"], max(shot_floor, min(paced_preferred, shot_cap)))
         duration = min(desired, remaining)
         beat_count = None
