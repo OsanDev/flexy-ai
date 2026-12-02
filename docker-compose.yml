@@ -5,6 +5,7 @@ services:
     environment:
       FLEXY_CORS_ORIGINS: "http://localhost:8080,http://127.0.0.1:8080"
       FLEXY_COOKIE_SECURE: "false"
+      FLEXY_TRUSTED_PROXY_SECRET: "local-compose-proxy-secret"
       FLEXY_AI_API_KEY: "${FLEXY_AI_API_KEY:-}"
       FLEXY_AI_BASE_URL: "${FLEXY_AI_BASE_URL:-https://api.openai.com/v1}"
       FLEXY_AI_MODEL: "${FLEXY_AI_MODEL:-gpt-4o-mini}"
