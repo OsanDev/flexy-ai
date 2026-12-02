@@ -64,3 +64,21 @@ def test_render_download_is_private_and_owner_scoped(api_env):
     assert response.status_code == 200
     assert response.headers["cache-control"] == "private, no-store"
     assert other.get("/api/renders/download-render/download").status_code == 404
+
+def test_render_admission_returns_retryable_429_when_capacity_is_full(api_env, monkeypatch):
+    client = TestClient(main.app)
+    owner_id = register(client, "capacity-owner@example.test")
+    project = client.post("/api/projects", json={
+        "name": "Capacity project", "project": {"id": "capacity-project"},
+        "expected_revision": 0,
+    })
+    assert project.status_code == 200, project.text
+    assert storage.create_job_for_owner(owner_id, "capacity-a", "capacity-project")
+    assert storage.create_job_for_owner(owner_id, "capacity-b", "capacity-project")
+    monkeypatch.setattr(main, "validate_project_render_graph", lambda *args, **kwargs: ({}, {}))
+
+    response = client.post("/api/projects/capacity-project/renders", json={"graph": {}})
+    assert response.status_code == 429
+    assert response.headers["retry-after"] == "30"
+    assert "capacity is full" in response.json()["detail"].lower()
+
