@@ -87,11 +87,12 @@ jobs:
           # GitHub-hosted runners may lack KVM. Permit the emulator's TCG fallback.
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
-          api-level: 36
-          target: default
+          api-level: 35
+          target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
+          emulator-boot-timeout: 900
           disable-animations: true
           script: bash .github/scripts/android-emulator-smoke.sh
 
