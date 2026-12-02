@@ -47,7 +47,7 @@ export interface SmartTimelineClip {
 
 export interface SmartTimelineDraft {
   engine: string;
-  style: "balanced" | "dynamic" | "calm";
+  style: "balanced" | "dynamic" | "calm" | "highlights";
   clips: SmartTimelineClip[];
   audio_clips: Array<{ assetId: string; start: number; sourceStart: number; duration: number; volume: number }>;
   duration: number;
