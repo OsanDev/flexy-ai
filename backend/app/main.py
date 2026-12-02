@@ -183,7 +183,7 @@ class RecommendationRequest(BaseModel):
     scenes: list[dict[str, Any]] = Field(default_factory=list, max_length=500)
     transcript_segments: list[dict[str, Any]] = Field(default_factory=list, max_length=5000)
     duration: float | None = Field(default=None, ge=0)
-    style: str = Field(default="balanced", pattern="^(balanced|dynamic|calm)$")
+    style: str = Field(default="balanced", pattern="^(balanced|dynamic|calm|highlights)$")
 
 class SmartTimelineRequest(BaseModel):
     assets: list[dict[str, Any]] = Field(default_factory=list, max_length=200)
