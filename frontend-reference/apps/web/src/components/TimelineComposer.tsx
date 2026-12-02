@@ -99,7 +99,7 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
   const [dialoguePlan, setDialoguePlan] = useState<DialogueEditPlan | null>(null);
   const [dialoguePlanBusy, setDialoguePlanBusy] = useState(false);
   const [dialoguePlanError, setDialoguePlanError] = useState("");
-  const [smartTimelineStyle, setSmartTimelineStyle] = useState<"balanced" | "dynamic" | "calm">("balanced");
+  const [smartTimelineStyle, setSmartTimelineStyle] = useState<"balanced" | "dynamic" | "calm" | "highlights">("balanced");
   const [smartTimelineDuration, setSmartTimelineDuration] = useState("30");
   const [smartTimelineShotCap, setSmartTimelineShotCap] = useState("5");
   const [smartTimelineShotFloor, setSmartTimelineShotFloor] = useState("1.5");
@@ -1083,7 +1083,7 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
             </button>
           </div>
           <div className="smart-timeline-controls">
-            <label>Editing style<select value={smartTimelineStyle} onChange={(event) => setSmartTimelineStyle(event.target.value as "balanced" | "dynamic" | "calm")}><option value="balanced">Balanced</option><option value="dynamic">Dynamic</option><option value="calm">Calm</option></select></label>
+            <label>Editing style<select value={smartTimelineStyle} onChange={(event) => setSmartTimelineStyle(event.target.value as "balanced" | "dynamic" | "calm")}><option value="balanced">Balanced</option><option value="dynamic">Dynamic</option><option value="calm">Calm</option><option value="highlights">Highlights</option></select></label>
             <label>Target duration (seconds)<input type="number" min="1" max="600" step="1" value={smartTimelineDuration} onChange={(event) => setSmartTimelineDuration(event.target.value)} /></label>
             <label>Minimum shot length (seconds)<input type="number" min="0.5" max="10" step="0.5" value={smartTimelineShotFloor} onChange={(event) => setSmartTimelineShotFloor(event.target.value)} /></label>
             <label>Maximum shot length (seconds)<input type="number" min="0.5" max="15" step="0.5" value={smartTimelineShotCap} onChange={(event) => setSmartTimelineShotCap(event.target.value)} /></label>
