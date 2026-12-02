@@ -516,6 +516,11 @@ async def upload_media(project_id: str, file: UploadFile = File(...), user=Depen
     except KeyError as exc:
         destination.unlink(missing_ok=True)
         raise HTTPException(404, "Project not found.") from exc
+    except Exception:
+        # Unexpected probe or database failures must not leave unindexed uploads
+        # consuming the persistent media volume.
+        destination.unlink(missing_ok=True)
+        raise
     return {"id": media_id, "filename": media["filename"], "mime_type": media["mime_type"],
             "size_bytes": size, "duration": duration, "metadata": metadata}
 
