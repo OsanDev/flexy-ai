@@ -131,6 +131,13 @@ MAX_UPLOAD_BYTES = 1024 * 1024 * 1024
 MIN_FREE_STORAGE_BYTES = 64 * 1024 * 1024
 _upload_lock = asyncio.Lock()
 ALLOWED_PREFIXES = ("video/", "audio/", "image/")
+# Keep common media extension inference deterministic in slim containers that
+# do not ship the host operating system's shared MIME database.
+MEDIA_MIME_FALLBACKS = {
+    ".mkv": "video/matroska",
+    ".wav": "audio/x-wav",
+    ".webp": "image/webp",
+}
 
 def resolve_upload_media_type(filename: str | None, supplied_type: str | None) -> str | None:
     """Use the browser MIME when useful, otherwise infer from the filename extension.
@@ -150,6 +157,8 @@ def resolve_upload_media_type(filename: str | None, supplied_type: str | None) -
     if supplied.startswith(ALLOWED_PREFIXES) and supplied != "image/svg+xml":
         return supplied
     guessed, _encoding = mimetypes.guess_type(filename or "")
+    if not guessed:
+        guessed = MEDIA_MIME_FALLBACKS.get(suffix)
     if guessed and guessed.startswith(ALLOWED_PREFIXES):
         return guessed
     return None

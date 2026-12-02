@@ -1,5 +1,5 @@
 from __future__ import annotations
-import hashlib, hmac, os, secrets, time
+import hashlib, hmac, ipaddress, os, secrets, time
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from . import storage
@@ -18,7 +18,21 @@ REGISTER_MAX_ATTEMPTS_PER_IP = 10
 
 
 def _client_ip(request: Request) -> str:
-    # Use the ASGI peer address, not client-controlled forwarded headers.
+    """Trust the frontend-relayed Railway edge IP only with the shared secret.
+
+    The frontend Nginx proxy overwrites these custom headers on every API request.
+    A caller-supplied IP is ignored unless the secret matches and the value parses
+    as a valid IP address. Missing or invalid relay data falls back to the ASGI peer.
+    """
+    secret = os.getenv("FLEXY_TRUSTED_PROXY_SECRET", "").strip()
+    supplied_secret = request.headers.get("x-flexy-proxy-secret", "")
+    candidate_ip = request.headers.get("x-flexy-client-ip", "").strip()
+    if secret and supplied_secret and candidate_ip:
+        if hmac.compare_digest(supplied_secret, secret):
+            try:
+                return str(ipaddress.ip_address(candidate_ip))
+            except ValueError:
+                pass
     return request.client.host if request.client else "unknown"
 
 
