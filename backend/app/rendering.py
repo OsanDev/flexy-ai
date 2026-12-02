@@ -1,6 +1,7 @@
 """Validated FFmpeg renderer for sequential video and timeline-positioned audio clips."""
 from __future__ import annotations
 
+import math
 import re
 import shutil
 import subprocess
@@ -109,9 +110,22 @@ def _validated_media_path(media_id: Any) -> tuple[dict[str, Any], Path]:
         raise RenderValidationError(f"Stored media is missing: {media_id}")
     return media, path
 
+def _reject_non_finite_numbers(value: Any, path: str = "render graph") -> None:
+    """Reject NaN and infinities anywhere in client-supplied render data."""
+    if isinstance(value, float) and not math.isfinite(value):
+        raise RenderValidationError(f"{path} must contain only finite numbers.")
+    if isinstance(value, dict):
+        for key, child in value.items():
+            _reject_non_finite_numbers(child, f"{path}.{key}")
+    elif isinstance(value, list):
+        for index, child in enumerate(value):
+            _reject_non_finite_numbers(child, f"{path}[{index}]")
+
+
 def validate_render_graph(graph: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(graph, dict):
         raise RenderValidationError("Render graph must be an object.")
+    _reject_non_finite_numbers(graph)
     clips = graph.get("clips")
     audio_clips = graph.get("audio_clips", [])
     captions = graph.get("captions", [])

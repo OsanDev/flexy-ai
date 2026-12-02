@@ -5,6 +5,41 @@ from unittest.mock import patch
 from app.rendering import RenderValidationError, validate_render_graph
 
 class RenderingValidationTests(unittest.TestCase):
+    def test_rejects_non_finite_numbers_across_render_graph(self):
+        import copy
+        import math
+
+        base = {"clips": [{"media_id": "video-1", "duration": 2}]}
+        mutations = [
+            (("width",), math.nan),
+            (("clips", 0, "source_start"), math.inf),
+            (("clips", 0, "duration"), -math.inf),
+            (("clips", 0, "timeline_start"), math.nan),
+            (("clips", 0, "opacity"), math.inf),
+            (("clips", 0, "position_keyframes"), [{"time": math.nan, "x": 0.5, "y": 0.5}]),
+            (("clips", 0, "chroma_key_similarity"), -math.inf),
+            (("audio_clips",), [{"media_id": "audio-1", "duration": 2, "fade_in": math.nan}]),
+            (("audio_clips",), [{"media_id": "audio-1", "duration": 2, "volume_keyframes": [{"time": 1, "volume": math.inf}]}]),
+            (("captions",), [{"text": "hello", "start": math.nan, "duration": 1}]),
+            (("captions",), [{"text": "hello", "start": 0, "duration": 1, "style": {"fontSize": math.inf}}]),
+            (("captions",), [{"text": "hello", "start": 0, "duration": 1, "word_timings": [{"word": "hello", "start": 0, "end": math.inf}]}]),
+            (("ducking_settings",), {"threshold_db": math.nan}),
+            (("audio_mixer",), {"music": {"gain": math.inf}}),
+        ]
+
+        for path, invalid_value in mutations:
+            with self.subTest(path=path, invalid_value=invalid_value):
+                graph = copy.deepcopy(base)
+                target = graph
+                for key in path[:-1]:
+                    if isinstance(key, int):
+                        target = target[key]
+                    else:
+                        target = target.setdefault(key, {})
+                target[path[-1]] = invalid_value
+                with self.assertRaisesRegex(RenderValidationError, "finite numbers"):
+                    validate_render_graph(graph)
+
     @patch("app.rendering.storage.get_media")
     @patch("app.rendering.storage.MEDIA_DIR", Path("/tmp/flexy-test-media"))
     def test_accepts_valid_graph(self, get_media):
