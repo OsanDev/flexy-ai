@@ -86,6 +86,12 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
   const [audioIntelligenceError, setAudioIntelligenceError] = useState("");
   const [audioWaveforms, setAudioWaveforms] = useState<Record<string, WaveformData>>({});
   const [audioIntelligenceRan, setAudioIntelligenceRan] = useState(false);
+  const [silenceMediaId, setSilenceMediaId] = useState("");
+  const [silenceNoiseDb, setSilenceNoiseDb] = useState("-35");
+  const [silenceMinDuration, setSilenceMinDuration] = useState("0.4");
+  const [silenceBusy, setSilenceBusy] = useState(false);
+  const [silenceError, setSilenceError] = useState("");
+  const [silenceReport, setSilenceReport] = useState<Awaited<ReturnType<typeof mediaApi.detectSilence>> | null>(null);
   const [audioMixPlan, setAudioMixPlan] = useState<AudioMixPlan | null>(null);
   const [audioQualityReports, setAudioQualityReports] = useState<Record<string, AudioQualityResult>>({});
   const [audioQualityBusy, setAudioQualityBusy] = useState<Record<string, boolean>>({});
@@ -408,6 +414,43 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
       setAudioQualityErrors((current) => ({ ...current, [mediaId]: cause instanceof Error ? cause.message : "Loudness analysis failed." }));
     } finally {
       setAudioQualityBusy((current) => ({ ...current, [mediaId]: false }));
+    }
+  };
+
+  const runSilenceDetection = async () => {
+    if (!silenceMediaId || silenceBusy) return;
+    setSilenceBusy(true);
+    setSilenceError("");
+    setSilenceReport(null);
+    try {
+      const report = await mediaApi.detectSilence(
+        projectId, silenceMediaId,
+        Math.max(-90, Math.min(-10, Number(silenceNoiseDb) || -35)),
+        Math.max(0.1, Math.min(10, Number(silenceMinDuration) || 0.4)),
+      );
+      setSilenceReport(report);
+    } catch (cause) {
+      setSilenceError(cause instanceof Error ? cause.message : "Silence detection failed.");
+    } finally {
+      setSilenceBusy(false);
+    }
+  };
+
+  const reviewSilenceInterval = (start: number) => {
+    const videoClip = doc.videoClips.find((clip) =>
+      clip.mediaId === silenceMediaId && start >= clip.sourceStart && start <= clip.sourceStart + clip.duration);
+    if (videoClip) {
+      setSelectedClip({ id: videoClip.id, type: "video" });
+      setTab("video");
+      setPlayhead(videoClip.timelineStart + Math.max(0, start - videoClip.sourceStart));
+      return;
+    }
+    const audioClip = doc.audioClips.find((clip) =>
+      clip.mediaId === silenceMediaId && start >= clip.sourceStart && start <= clip.sourceStart + clip.duration);
+    if (audioClip) {
+      setSelectedClip({ id: audioClip.id, type: "audio" });
+      setTab("audio");
+      setPlayhead(audioClip.timelineStart + Math.max(0, start - audioClip.sourceStart));
     }
   };
 
@@ -1293,6 +1336,40 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
           {audioIntelligence.unavailable.length > 0 && <small>Waveform unavailable for {audioIntelligence.unavailable.length} clip(s). Confirm the source media contains audio.</small>}
         </div>}
         <small className="timeline-quality-note">Waveform peaks are coarse summaries, not calibrated loudness, speech detection, music recognition or automatic lip-sync verification. Listen before making changes.</small>
+      </section>
+      <section className="audio-intelligence-panel" aria-label="Smart silence detection">
+        <div className="timeline-quality-heading">
+          <div><p className="eyebrow">AI CLEANUP</p><h3>Smart silence detection</h3></div>
+          <button type="button" onClick={() => void runSilenceDetection()} disabled={!silenceMediaId || silenceBusy}>
+            {silenceBusy ? "Scanning audio…" : "Detect silence"}
+          </button>
+        </div>
+        <small>Find low-volume intervals in an imported video or audio asset. Results are review markers only: no clips are trimmed or changed automatically.</small>
+        <div className="form-grid">
+          <label>Source media<select value={silenceMediaId} onChange={(e) => { setSilenceMediaId(e.target.value); setSilenceReport(null); }}>
+            <option value="">Choose video or audio</option>
+            {assets.filter((asset) => asset.mime_type.startsWith("video/") || asset.mime_type.startsWith("audio/")).map((asset) =>
+              <option key={asset.id} value={asset.id}>{asset.filename}</option>)}
+          </select></label>
+          <label>Silence threshold (dB)<input type="number" min="-90" max="-10" step="1" value={silenceNoiseDb} onChange={(e) => setSilenceNoiseDb(e.target.value)} /></label>
+          <label>Minimum duration (s)<input type="number" min="0.1" max="10" step="0.1" value={silenceMinDuration} onChange={(e) => setSilenceMinDuration(e.target.value)} /></label>
+        </div>
+        {silenceError && <p className="command-error" role="alert">{silenceError}</p>}
+        {silenceReport && <div className="audio-intelligence-results" aria-live="polite">
+          <div className="audio-intelligence-stats">
+            <div><strong>{silenceReport.silence_count}</strong><small>Quiet intervals</small></div>
+            <div><strong>{silenceReport.threshold_db} dB</strong><small>Threshold</small></div>
+            <div><strong>{silenceReport.minimum_duration_seconds.toFixed(1)}s</strong><small>Minimum length</small></div>
+          </div>
+          {silenceReport.silences.length ? silenceReport.silences.slice(0, 100).map((interval, index) =>
+            <article className="audio-finding" key={`silence-${interval.start}-${index}`}>
+              <span>i</span>
+              <div><strong>{interval.start.toFixed(2)}s–{interval.end.toFixed(2)}s · {interval.duration.toFixed(2)}s</strong><small>{interval.suggestion}</small></div>
+              <button type="button" onClick={() => reviewSilenceInterval(interval.start)}>Review</button>
+            </article>) : <p>No quiet intervals matched these settings.</p>}
+          {silenceReport.silences.length > 100 && <small>Showing the first 100 of {silenceReport.silence_count} detected intervals.</small>}
+          <small>{silenceReport.notice}</small>
+        </div>}
       </section>
       <section className="timeline-quality-panel" aria-label="Editing quality report">
         <div className="timeline-quality-heading">
