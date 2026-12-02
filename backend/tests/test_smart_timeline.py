@@ -226,8 +226,8 @@ def test_highlights_style_prioritizes_visually_interesting_scenes_over_dialogue_
     dialogue = [{"start": 0.5, "end": 4.5, "text": "Long spoken explanation"}]
     balanced = build_smart_timeline(assets, scenes, dialogue, 2, "balanced")
     highlights = build_smart_timeline(assets, scenes, dialogue, 2, "highlights")
-    assert balanced["clips"][0]["sourceStart"] == 0
-    assert highlights["clips"][0]["sourceStart"] == 5
+    assert balanced["clips"][0]["evidence"]["scene_start"] == 0
+    assert highlights["clips"][0]["evidence"]["scene_start"] == 5
     assert highlights["clips"][0]["evidence"]["visual_score"] == 1.0
     assert highlights["style"] == "highlights"
 
