@@ -507,6 +507,11 @@ async def upload_media(project_id: str, file: UploadFile = File(...), user=Depen
     except MediaProbeError as exc:
         destination.unlink(missing_ok=True)
         raise HTTPException(415, str(exc)) from exc
+    except Exception:
+        # Probe failures outside the expected FFprobe error types must also
+        # remove the completed upload before the server reports an error.
+        destination.unlink(missing_ok=True)
+        raise
     duration = metadata.get("duration")
     media = {"id": media_id, "project_id": project_id, "filename": file.filename or "upload",
              "stored_name": stored_name, "mime_type": effective_media_type, "size_bytes": size,
