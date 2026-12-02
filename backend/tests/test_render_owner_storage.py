@@ -1,4 +1,6 @@
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -61,6 +63,30 @@ class OwnerRenderStorageTests(unittest.TestCase):
         storage.update_job("ja", status="cancelling", progress=10)
         with self.assertRaises(storage.RenderCapacityExceeded):
             storage.create_job_for_owner("b", "while-cancelling", "pb")
+
+
+    def test_concurrent_admission_cannot_exceed_global_limit(self):
+        storage.update_job("ja", status="completed", progress=100, output_name="ja.mp4")
+        storage.update_job("jb", status="completed", progress=100, output_name="jb.mp4")
+        barrier = Barrier(2)
+
+        def attempt(owner_id, job_id, project_id):
+            barrier.wait()
+            try:
+                storage.create_job_for_owner(owner_id, job_id, project_id)
+                return "accepted"
+            except storage.RenderCapacityExceeded:
+                return "full"
+
+        with patch.object(storage, "MAX_ACTIVE_RENDER_JOBS", 1):
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                outcomes = list(pool.map(
+                    lambda args: attempt(*args),
+                    [("a", "race-a", "pa"), ("b", "race-b", "pb")],
+                ))
+        self.assertCountEqual(outcomes, ["accepted", "full"])
+        active = [storage.get_job(job_id) for job_id in ("race-a", "race-b")]
+        self.assertEqual(sum(job is not None for job in active), 1)
 
     def test_delete_terminal_job_is_owner_scoped(self):
         storage.update_job("jb", status="failed", progress=0, error="failed")
