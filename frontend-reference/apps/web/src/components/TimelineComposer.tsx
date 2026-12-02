@@ -1346,7 +1346,7 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
         </div>
         <small>Find low-volume intervals in an imported video or audio asset. Results are review markers only: no clips are trimmed or changed automatically.</small>
         <div className="form-grid">
-          <label>Source media<select value={silenceMediaId} onChange={(e) => { setSilenceMediaId(e.target.value); setSilenceReport(null); }}>
+          <label>Source media<select value={silenceMediaId} onChange={(e) => { setSilenceMediaId(e.target.value); setTranscriptionMediaId(e.target.value); setSilenceReport(null); }}>
             <option value="">Choose video or audio</option>
             {assets.filter((asset) => asset.mime_type.startsWith("video/") || asset.mime_type.startsWith("audio/")).map((asset) =>
               <option key={asset.id} value={asset.id}>{asset.filename}</option>)}
@@ -1364,7 +1364,12 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
           {silenceReport.silences.length ? silenceReport.silences.slice(0, 100).map((interval, index) =>
             <article className="audio-finding" key={`silence-${interval.start}-${index}`}>
               <span>i</span>
-              <div><strong>{interval.start.toFixed(2)}s–{interval.end.toFixed(2)}s · {interval.duration.toFixed(2)}s</strong><small>{interval.suggestion}</small></div>
+              <div><strong>{interval.start.toFixed(2)}s–{interval.end.toFixed(2)}s · {interval.duration.toFixed(2)}s</strong><small>{interval.suggestion}</small>
+                <small>{transcription?.media_id === silenceMediaId
+                  ? (transcription.analysis?.long_pauses.some((pause) => Math.min(interval.end, pause.end) - Math.max(interval.start, pause.start) >= Math.min(0.25, interval.duration * 0.5))
+                    ? "Audio + transcript agree: a speech gap overlaps this quiet interval."
+                    : "Audio-only finding: no matching transcript pause was found.")
+                  : "Run transcription for this same media to compare quiet intervals with speech timing."}</small></div>
               <button type="button" onClick={() => reviewSilenceInterval(interval.start)}>Review</button>
             </article>) : <p>No quiet intervals matched these settings.</p>}
           {silenceReport.silences.length > 100 && <small>Showing the first 100 of {silenceReport.silence_count} detected intervals.</small>}
