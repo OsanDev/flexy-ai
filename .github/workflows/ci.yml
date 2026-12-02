@@ -249,9 +249,17 @@ jobs:
           docker logs flexy-live-backend
           exit 1
 
+      - name: Generate live MP4 fixture with backend FFmpeg
+        run: |
+          docker exec flexy-live-backend ffmpeg -hide_banner -loglevel error -y \
+            -f lavfi -i testsrc2=size=640x360:rate=24:duration=2 \
+            -c:v libx264 -pix_fmt yuv420p -movflags +faststart /tmp/flexy-live-source.mp4
+          docker cp flexy-live-backend:/tmp/flexy-live-source.mp4 /tmp/flexy-live-source.mp4
+
       - name: Run mocked and live browser workflows
         env:
           VITE_API_BASE_URL: http://127.0.0.1:8000
+          FLEXY_E2E_SOURCE: /tmp/flexy-live-source.mp4
         run: npm run test:e2e
 
       - name: Print live backend diagnostics
