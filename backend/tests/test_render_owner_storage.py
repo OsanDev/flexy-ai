@@ -47,6 +47,21 @@ class OwnerRenderStorageTests(unittest.TestCase):
         self.assertEqual(storage.get_job("jb")["status"], "queued")
         self.assertEqual(storage.request_job_cancel_for_owner("b", "jb")["status"], "cancelling")
 
+
+    def test_global_render_capacity_is_enforced_and_released(self):
+        # setUp already created two queued jobs, one for each account.
+        with self.assertRaises(storage.RenderCapacityExceeded):
+            storage.create_job_for_owner("a", "over-limit", "pa")
+        self.assertIsNone(storage.get_job("over-limit"))
+
+        storage.update_job("ja", status="completed", progress=100, output_name="ja.mp4")
+        self.assertTrue(storage.create_job_for_owner("a", "after-finish", "pa"))
+
+    def test_cancelling_jobs_still_consume_render_capacity(self):
+        storage.update_job("ja", status="cancelling", progress=10)
+        with self.assertRaises(storage.RenderCapacityExceeded):
+            storage.create_job_for_owner("b", "while-cancelling", "pb")
+
     def test_delete_terminal_job_is_owner_scoped(self):
         storage.update_job("jb", status="failed", progress=0, error="failed")
         self.assertIsNone(storage.delete_terminal_job_for_owner("a", "jb"))
