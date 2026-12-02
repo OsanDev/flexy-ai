@@ -1,5 +1,5 @@
 from __future__ import annotations
-import hashlib, hmac, os, secrets, time
+import hashlib, hmac, ipaddress, os, secrets, time
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from . import storage
@@ -17,9 +17,28 @@ REGISTER_WINDOW_SECONDS = 60 * 60
 REGISTER_MAX_ATTEMPTS_PER_IP = 10
 
 
-def _client_ip(request: Request) -> str:
-    # Use the ASGI peer address, not client-controlled forwarded headers.
+def _trusted_client_ip(request: Request) -> str:
+    """Accept a client IP relayed by our frontend proxy only with its shared secret.
+
+    The public edge supplies X-Real-IP to the frontend proxy. The proxy forwards
+    that value in X-Flexy-Client-IP over HTTPS and attaches the shared secret.
+    Never trust the custom IP header by itself. If relay authentication or IP
+    validation fails, fall back to the ASGI peer address.
+    """
+    secret = os.getenv("FLEXY_TRUSTED_PROXY_SECRET", "").strip()
+    supplied_secret = request.headers.get("x-flexy-proxy-secret", "")
+    candidate_ip = request.headers.get("x-flexy-client-ip", "").strip()
+    if secret and supplied_secret and candidate_ip:
+        if hmac.compare_digest(supplied_secret, secret):
+            try:
+                return str(ipaddress.ip_address(candidate_ip))
+            except ValueError:
+                pass
     return request.client.host if request.client else "unknown"
+
+
+def _client_ip(request: Request) -> str:
+    return _trusted_client_ip(request)
 
 
 def _rate_limit_key(scope: str, value: str) -> str:
