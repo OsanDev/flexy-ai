@@ -229,39 +229,24 @@ jobs:
       - name: Install frontend dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Install Playwright Chromium and FFmpeg
-        run: |
-          npx playwright install chromium
-          # Refresh package indexes with retries; the live browser test needs both tools.
-          sudo apt-get update -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
-          sudo apt-get install -y --no-install-recommends ffmpeg
-          ffmpeg -version
-          ffprobe -version
+      - name: Install Playwright Chromium
+        run: npx playwright install chromium
 
-      - name: Set up Python for live API
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: backend/requirements.txt
+      - name: Build isolated live backend container
+        run: docker compose build backend
 
       - name: Start isolated live backend
-        working-directory: backend
-        env:
-          FLEXY_DATA_DIR: /tmp/flexy-live-e2e-data
-          FLEXY_CORS_ORIGINS: http://127.0.0.1:4173
-          FLEXY_COOKIE_SECURE: "false"
         run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
-          nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 > /tmp/flexy-live-backend.log 2>&1 &
+          docker compose run -d --name flexy-live-backend -p 127.0.0.1:8000:8000 \
+            -e FLEXY_CORS_ORIGINS=http://127.0.0.1:4173 \
+            -e FLEXY_COOKIE_SECURE=false backend
           for attempt in $(seq 1 60); do
-            if curl --fail http://127.0.0.1:8000/api/health; then
+            if curl --silent --show-error --fail http://127.0.0.1:8000/api/health; then
               exit 0
             fi
             sleep 2
           done
-          cat /tmp/flexy-live-backend.log
+          docker logs flexy-live-backend
           exit 1
 
       - name: Run mocked and live browser workflows
@@ -271,4 +256,10 @@ jobs:
 
       - name: Print live backend diagnostics
         if: always()
-        run: tail -n 250 /tmp/flexy-live-backend.log || true
+        run: docker logs --tail 250 flexy-live-backend || true
+
+      - name: Clean up live backend container
+        if: always()
+        run: |
+          docker rm -f flexy-live-backend || true
+          docker compose down -v || true
