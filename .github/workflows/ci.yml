@@ -132,6 +132,28 @@ jobs:
             http://127.0.0.1:8080/api/auth/register)"
           test "$register_status" = "201"
 
+          
+          # Prove Nginx relays the edge-observed client IP and the backend trusts
+          # it only with the shared secret. Two IP buckets must not share a limit.
+          for index in $(seq 1 9); do
+            relay_status="$(curl --silent --show-error --max-redirs 0 -o /tmp/flexy-relay-a-$index.json -w '%{http_code}' \
+              -H 'Origin: http://127.0.0.1:8080' \
+              -H 'X-Real-IP: 203.0.113.42' \
+              -H 'Content-Type: application/json' \
+              --data "{\"email\":\"relay-a-$index@example.test\",\"password\":\"Flexy-Proxy-Smoke-2026!\"}" \
+              http://127.0.0.1:8080/api/auth/register)"
+            test "$relay_status" = "201"
+          done
+          for index in $(seq 1 2); do
+            relay_status="$(curl --silent --show-error --max-redirs 0 -o /tmp/flexy-relay-b-$index.json -w '%{http_code}' \
+              -H 'Origin: http://127.0.0.1:8080' \
+              -H 'X-Real-IP: 198.51.100.77' \
+              -H 'Content-Type: application/json' \
+              --data "{\"email\":\"relay-b-$index@example.test\",\"password\":\"Flexy-Proxy-Smoke-2026!\"}" \
+              http://127.0.0.1:8080/api/auth/register)"
+            test "$relay_status" = "201"
+          done
+
           csrf_token="$(awk '$6 == "flexy_csrf" { print $7 }' /tmp/flexy-cookies.txt | tail -n 1)"
           test -n "$csrf_token"
           project_id="$(python -c 'import uuid; print(uuid.uuid4())')"
