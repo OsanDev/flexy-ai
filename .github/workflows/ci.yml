@@ -211,7 +211,8 @@ jobs:
       - name: Install Playwright Chromium and FFmpeg
         run: |
           npx playwright install chromium
-          # Install only the media tools required by the live upload-to-MP4 browser test.
+          # Refresh package indexes with retries; the live browser test needs both tools.
+          sudo apt-get update -o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30
           sudo apt-get install -y --no-install-recommends ffmpeg
           ffmpeg -version
           ffprobe -version
