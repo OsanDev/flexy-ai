@@ -36,6 +36,7 @@ jobs:
             -v "$PWD:/workspace:ro" \
             -w /workspace/backend \
             -e PYTHONPATH=/app \
+            -e FLEXY_CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173 \
             backend sh -c 'pip install --no-cache-dir pytest httpx && python -m compileall -q /app/app && python -m pytest -p no:cacheprovider -q -rs tests'
 
   frontend:
