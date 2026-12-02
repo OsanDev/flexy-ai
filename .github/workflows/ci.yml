@@ -154,6 +154,27 @@ jobs:
             test "$relay_status" = "201"
           done
 
+          # Client-supplied relay headers must be overwritten by Nginx, even if
+          # the caller guesses the local test secret. They must share the socket-IP bucket.
+          for index in $(seq 1 9); do
+            spoof_status="$(curl --silent --show-error --max-redirs 0 -o /tmp/flexy-spoof-$index.json -w '%{http_code}' \
+              -H 'Origin: http://127.0.0.1:8080' \
+              -H 'X-Flexy-Client-IP: 203.0.113.99' \
+              -H 'X-Flexy-Proxy-Secret: local-compose-proxy-secret' \
+              -H 'Content-Type: application/json' \
+              --data "{\"email\":\"spoof-$index@example.test\",\"password\":\"Flexy-Proxy-Smoke-2026!\"}" \
+              http://127.0.0.1:8080/api/auth/register)"
+            test "$spoof_status" = "201"
+          done
+          spoof_bypass_status="$(curl --silent --show-error --max-redirs 0 -o /tmp/flexy-spoof-bypass.json -w '%{http_code}' \
+            -H 'Origin: http://127.0.0.1:8080' \
+            -H 'X-Flexy-Client-IP: 198.51.100.99' \
+            -H 'X-Flexy-Proxy-Secret: local-compose-proxy-secret' \
+            -H 'Content-Type: application/json' \
+            --data '{"email":"spoof-bypass@example.test","password":"Flexy-Proxy-Smoke-2026!"}' \
+            http://127.0.0.1:8080/api/auth/register)"
+          test "$spoof_bypass_status" = "429"
+
           csrf_token="$(awk '$6 == "flexy_csrf" { print $7 }' /tmp/flexy-cookies.txt | tail -n 1)"
           test -n "$csrf_token"
           project_id="$(python -c 'import uuid; print(uuid.uuid4())')"
