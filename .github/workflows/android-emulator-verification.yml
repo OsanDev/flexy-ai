@@ -48,7 +48,7 @@ jobs:
         uses: android-actions/setup-android@v4
 
       - name: Install Android platform and build tools
-        run: sdkmanager --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+        run: sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Install web and Capacitor dependencies
         working-directory: frontend-reference/apps/web
@@ -83,7 +83,7 @@ jobs:
           for path in [root / "build.gradle", root / "settings.gradle"]:
               if path.exists():
                   content = path.read_text()
-                  content = content.replace("mavenCentral()", f"{mirror}\\n        mavenCentral()")
+                  content = content.replace("mavenCentral()", mirror + chr(10) + "        mavenCentral()")
                   path.write_text(content)
           PY
           npx cap sync android
