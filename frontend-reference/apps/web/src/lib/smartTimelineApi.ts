@@ -65,7 +65,7 @@ export async function requestSmartTimeline(input: {
   scenes?: SmartTimelineScene[];
   transcriptSegments?: Array<{ start: number; end: number; text: string }>;
   targetDuration: number;
-  style?: "balanced" | "dynamic" | "calm";
+  style?: "balanced" | "dynamic" | "calm" | "highlights";
   maxShotDuration?: number;
   minShotDuration?: number;
   /** Optional beat timestamps in seconds from an upstream audio analyzer. */
