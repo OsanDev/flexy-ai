@@ -112,8 +112,12 @@ def build_smart_timeline(
                     visual_signals[field] = min(1.0, max(0.0, float(value)))
             visual_score = (sum(visual_signals.values()) / len(visual_signals)
                             if visual_signals else None)
-            score = ((0.45 * base_score + 55.0 * visual_score) if style == "highlights" else (0.75 * base_score + 25.0 * visual_score)
-                     if visual_score is not None else base_score)
+            if visual_score is None:
+                score = base_score
+            elif style == "highlights":
+                score = 0.45 * base_score + 55.0 * visual_score
+            else:
+                score = 0.75 * base_score + 25.0 * visual_score
             # Pacing is evidence-led rather than a fixed duration for every shot.
             # Dialogue density gives spoken moments room; supplied motion suitability
             # can shorten dynamic edits. Missing signals remain neutral.
