@@ -86,18 +86,17 @@ export function clipSpeechCaptionCueToSourceRange(
     };
   }
 
-  const wordTimings = cue.wordTimings.flatMap((word) => {
-    const wordStart = Math.max(word.start, sourceStart);
-    const wordEnd = Math.min(word.end, sourceEnd);
-    return wordEnd > wordStart
-      ? [{ word: word.word, start: Math.max(0, wordStart + timelineOffset), end: Math.max(0, wordEnd + timelineOffset) }]
-      : [];
-  });
+  const retainedWords = cue.wordTimings.filter((word) => word.end > sourceStart && word.start < sourceEnd);
+  const wordTimings = retainedWords.map((word) => ({
+    word: word.word,
+    start: Math.max(0, Math.max(word.start, sourceStart) + timelineOffset),
+    end: Math.max(0, Math.min(word.end, sourceEnd) + timelineOffset),
+  }));
   if (!wordTimings.length) return null;
 
-  const text = wordTimings.map((word) => word.word.trim()).join(" ").replace(/\\s+([,.;:!?])/g, "$1");
-  const firstSourceStart = Math.max(start, cue.wordTimings[0].start, sourceStart);
-  const lastSourceEnd = Math.min(end, cue.wordTimings[cue.wordTimings.length - 1].end, sourceEnd);
+  const text = wordTimings.map((word) => word.word.trim()).join(" ").replace(/\s+([,.;:!?])/g, "$1");
+  const firstSourceStart = Math.max(start, retainedWords[0].start, sourceStart);
+  const lastSourceEnd = Math.min(end, retainedWords[retainedWords.length - 1].end, sourceEnd);
   const cueStart = Math.max(0, firstSourceStart + timelineOffset);
   const cueEnd = Math.max(0, lastSourceEnd + timelineOffset);
   if (!text || cueEnd - cueStart <= 0.1) return null;
