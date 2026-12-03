@@ -27,10 +27,9 @@ def test_transcript_import_respects_source_trim_and_timeline_position():
     assert "const sourceEnd = sourceUse ? sourceStart + sourceUse.duration : Infinity" in source
     assert "clipSpeechCaptionCueToSourceRange(cue, sourceStart, sourceEnd, timelineOffset)" in source
     helper = (WEB / "lib" / "speechCaptionLayout.ts").read_text()
-    assert "wordStart, sourceStart" in helper
-    assert "wordEnd, sourceEnd" in helper
-    assert "wordStart + timelineOffset" in helper
-    assert "wordEnd + timelineOffset" in helper
+    assert "word.end > sourceStart and word.start < sourceEnd" in helper
+    assert "Math.max(word.start, sourceStart) + timelineOffset" in helper
+    assert "Math.min(word.end, sourceEnd) + timelineOffset" in helper
 
 
 def test_no_fake_transcript_and_provider_requirement_are_explained():
