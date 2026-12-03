@@ -28,7 +28,7 @@ try {
   const { projectBeatMarkers } = require(join(temp, "beatMarkers.js"));
   const { proposeMusicTransitions } = require(join(temp, "musicTransitionIntelligence.js"));
   const { buildDialogueDuckKeyframes, recommendAudioMix } = require(join(temp, "audioMixAssistant.js"));
-  const { buildSpeechCaptionCues } = require(join(temp, "speechCaptionLayout.js"));
+  const { buildSpeechCaptionCues, clipSpeechCaptionCueToSourceRange } = require(join(temp, "speechCaptionLayout.js"));
   const { trimDialoguePauses } = require(join(temp, "dialoguePauseTrim.js"));
   const { synchronizeDialogueAfterTrim } = require(join(temp, "dialogueTrimSync.js"));
   const speechCues = buildSpeechCaptionCues([{ id: "s1", start: 0, end: 3, text: "Hello there, welcome to FLEXY AI today.", words: [
@@ -39,6 +39,13 @@ try {
   ] }], { maxWords: 2 });
   if (speechCues.length !== 4 || speechCues[0].text !== "Hello there," || speechCues[1].start !== 0.8 || !speechCues.every((cue) => cue.wordTimed)) throw new Error(`Speech caption layout failed: ${JSON.stringify(speechCues)}`);
   if (speechCues[0].wordTimings?.length !== 2 || speechCues[0].wordTimings[1].word !== "there," || speechCues[0].wordTimings[1].start !== 0.36) throw new Error("Speech caption layout did not preserve provider word timestamps");
+  const trimAwareCue = clipSpeechCaptionCueToSourceRange(speechCues[0], 0.4, 0.65, 10);
+  if (!trimAwareCue || trimAwareCue.text !== "there," || trimAwareCue.wordTimings?.length !== 1 || trimAwareCue.start !== 10.4 || trimAwareCue.duration !== 0.25) throw new Error(`Trim-aware word caption clipping failed: ${JSON.stringify(trimAwareCue)}`);
+  const fullyTrimmedCue = clipSpeechCaptionCueToSourceRange(speechCues[0], 0.8, 2, 0);
+  if (fullyTrimmedCue !== null) throw new Error("A cue with no retained word timing should be omitted");
+  const segmentFallback = clipSpeechCaptionCueToSourceRange({ start: 4, end: 5, text: "No word timing available", wordTimed: false }, 4.5, 5, 2);
+  if (!segmentFallback || segmentFallback.text !== "No word timing available" || segmentFallback.start !== 6.5 || segmentFallback.duration !== 0.5) throw new Error("Segment-only fallback should preserve provider text without inventing word boundaries");
+  if (clipSpeechCaptionCueToSourceRange(speechCues[0], 2, 1, 0) !== null) throw new Error("Invalid source range should be rejected");
   const fallbackCue = buildSpeechCaptionCues([{ id: "s2", start: 4, end: 5, text: "No word timing available" }]);
   if (fallbackCue.length !== 1 || fallbackCue[0].wordTimed || fallbackCue[0].start !== 4) throw new Error("Speech caption fallback must preserve provider segment timing");
   const duckClip = { id: "music-duck", mediaId: "music", sourceStart: 0, duration: 12, timelineStart: 5, trackIndex: 0, volume: 1, fadeIn: 0, fadeOut: 0, role: "music", volumeKeyframes: [] };

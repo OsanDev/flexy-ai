@@ -8,6 +8,7 @@ on:
       - "mobile/**"
       - "android/**"
       - "integration/**"
+      - "feature/**"
   pull_request:
     branches:
       - main
