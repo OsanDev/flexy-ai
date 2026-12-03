@@ -40,7 +40,7 @@ try {
   if (speechCues.length !== 4 || speechCues[0].text !== "Hello there," || speechCues[1].start !== 0.8 || !speechCues.every((cue) => cue.wordTimed)) throw new Error(`Speech caption layout failed: ${JSON.stringify(speechCues)}`);
   if (speechCues[0].wordTimings?.length !== 2 || speechCues[0].wordTimings[1].word !== "there," || speechCues[0].wordTimings[1].start !== 0.36) throw new Error("Speech caption layout did not preserve provider word timestamps");
   const trimAwareCue = clipSpeechCaptionCueToSourceRange(speechCues[0], 0.4, 0.65, 10);
-  if (!trimAwareCue || trimAwareCue.text !== "there," || trimAwareCue.wordTimings?.length !== 1 || trimAwareCue.start !== 10.36 || trimAwareCue.duration !== 0.29) throw new Error(`Trim-aware word caption clipping failed: ${JSON.stringify(trimAwareCue)}`);
+  if (!trimAwareCue || trimAwareCue.text !== "there," || trimAwareCue.wordTimings?.length !== 1 || trimAwareCue.start !== 10.4 || trimAwareCue.duration !== 0.25) throw new Error(`Trim-aware word caption clipping failed: ${JSON.stringify(trimAwareCue)}`);
   const fullyTrimmedCue = clipSpeechCaptionCueToSourceRange(speechCues[0], 0.8, 2, 0);
   if (fullyTrimmedCue !== null) throw new Error("A cue with no retained word timing should be omitted");
   const segmentFallback = clipSpeechCaptionCueToSourceRange({ start: 4, end: 5, text: "No word timing available", wordTimed: false }, 4.5, 5, 2);
