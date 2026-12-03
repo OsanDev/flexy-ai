@@ -25,7 +25,12 @@ def test_transcript_import_respects_source_trim_and_timeline_position():
     source = (WEB / "components" / "TimelineComposer.tsx").read_text()
     assert "const timelineOffset = sourceUse ? sourceUse.timelineStart - sourceUse.sourceStart : 0" in source
     assert "const sourceEnd = sourceUse ? sourceStart + sourceUse.duration : Infinity" in source
-    assert "start + timelineOffset" in source
+    assert "clipSpeechCaptionCueToSourceRange(cue, sourceStart, sourceEnd, timelineOffset)" in source
+    helper = (WEB / "lib" / "speechCaptionLayout.ts").read_text()
+    assert "wordStart, sourceStart" in helper
+    assert "wordEnd, sourceEnd" in helper
+    assert "wordStart + timelineOffset" in helper
+    assert "wordEnd + timelineOffset" in helper
 
 
 def test_no_fake_transcript_and_provider_requirement_are_explained():
