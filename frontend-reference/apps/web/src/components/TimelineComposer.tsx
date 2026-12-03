@@ -18,7 +18,7 @@ import { requestSmartTimeline, requestAudioBeatAnalysis, type AudioBeatAnalysis,
 import { validateSmartTimelineDraft } from "../lib/smartTimelineValidation";
 import { projectBeatMarkers } from "../lib/beatMarkers";
 import { proposeMusicTransitions } from "../lib/musicTransitionIntelligence";
-import { buildSpeechCaptionCues } from "../lib/speechCaptionLayout";
+import { buildSpeechCaptionCues, clipSpeechCaptionCueToSourceRange } from "../lib/speechCaptionLayout";
 import { VisualMediaInspector } from "./VisualMediaInspector";
 import {
   buildRenderGraph, getTimelineDuration, validateTimelineDocument,
@@ -588,30 +588,21 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
     const sourceEnd = sourceUse ? sourceStart + sourceUse.duration : Infinity;
     const captionCues = buildSpeechCaptionCues(transcription.segments);
     const importId = Date.now();
-    const imported = captionCues.map((cue, index) => {
-      const start = Math.max(cue.start, sourceStart);
-      const end = Math.min(cue.end, sourceEnd);
-      const wordTimings = (cue.wordTimings ?? []).flatMap((word) => {
-        const wordStart = Math.max(word.start, sourceStart);
-        const wordEnd = Math.min(word.end, sourceEnd);
-        return wordEnd > wordStart ? [{
-          word: word.word,
-          start: Math.max(0, wordStart + timelineOffset),
-          end: Math.max(0, wordEnd + timelineOffset),
-        }] : [];
-      });
-      return {
+    const imported = captionCues.flatMap((cue, index) => {
+      const clipped = clipSpeechCaptionCueToSourceRange(cue, sourceStart, sourceEnd, timelineOffset);
+      if (!clipped) return [];
+      return [{
         id: `speech-${importId}-${index}`,
-        text: cue.text,
-        start: Math.max(0, start + timelineOffset),
-        duration: Math.max(0, end - start),
-        ...(mode === "lyrics" || wordTimings.length ? {
-          ...(wordTimings.length ? { wordTimings } : {}),
+        text: clipped.text,
+        start: clipped.start,
+        duration: clipped.duration,
+        ...(mode === "lyrics" || clipped.wordTimings?.length ? {
+          ...(clipped.wordTimings?.length ? { wordTimings: clipped.wordTimings } : {}),
           style: { preset: "neon" as const, position: "bottom" as const, fontSize: mode === "lyrics" ? 38 : 34,
             color: "#f8fbff", backgroundColor: "#071321c9", bold: true,
             animation: "karaoke" as const, animationDuration: 0.45 },
         } : {}),
-      };
+      }];
     }).filter((item) => item.duration > 0.1 && !existing.has(item.id));
     if (!imported.length) return;
     update({ ...doc, captions: [...doc.captions, ...imported] });
