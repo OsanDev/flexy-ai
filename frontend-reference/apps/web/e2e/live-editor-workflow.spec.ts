@@ -66,6 +66,20 @@ test("live browser workflow: register, upload media, edit timeline and download 
     const bytes = readFileSync(path!);
     expect(bytes.byteLength).toBeGreaterThan(1_000);
     expect(bytes.toString("ascii", 4, 8)).toBe("ftyp");
+
+    // Validate the downloaded render as a decodable video, not only an MP4-looking file.
+    const probe = JSON.parse(execFileSync("ffprobe", [
+      "-v", "error", "-show_entries", "format=duration",
+      "-show_entries", "stream=codec_type,codec_name", "-of", "json", path!,
+    ], { encoding: "utf8", timeout: 15_000 })) as {
+      format?: { duration?: string };
+      streams?: Array<{ codec_type?: string; codec_name?: string }>;
+    };
+    expect(Number(probe.format?.duration)).toBeGreaterThan(0);
+    expect(probe.streams?.some((stream) => stream.codec_type === "video")).toBeTruthy();
+    execFileSync("ffmpeg", [
+      "-hide_banner", "-loglevel", "error", "-i", path!, "-f", "null", "-",
+    ], { stdio: "pipe", timeout: 30_000 });
   } finally {
     // The runner is ephemeral; remove the generated fixture after the browser flow.
     try { unlinkSync(source); } catch {}
