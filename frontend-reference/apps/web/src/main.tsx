@@ -42,6 +42,14 @@ class AppErrorBoundary extends React.Component<React.PropsWithChildren, ErrorBou
             color: "#ffb4c0",
             fontSize: 12,
           }}>{this.state.error.message || "Unknown rendering error"}</pre>
+          <details style={{ margin: "16px 0", color: "#c4c8d8" }}>
+            <summary style={{ cursor: "pointer", padding: "8px 0" }}>Technical error details</summary>
+            <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 10, color: "#c4c8d8" }}>
+              {this.state.error.stack || "No JavaScript stack was provided."}
+              {"\\n\\nReact component stack:\\n"}
+              {this.state.componentStack || "No React component stack was provided."}
+            </pre>
+          </details>
           <button
             type="button"
             onClick={() => window.location.reload()}
