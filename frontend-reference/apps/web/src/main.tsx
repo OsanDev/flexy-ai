@@ -9,7 +9,7 @@ class AppErrorBoundary extends React.Component<React.PropsWithChildren, ErrorBou
   state: ErrorBoundaryState = { error: null, componentStack: "" };
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-    return { error };
+    return { error, componentStack: "" };
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
