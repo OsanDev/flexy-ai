@@ -19,7 +19,7 @@ function cookieValue(name: string): string | null {
   const prefix = `${name}=`;
   // WebViews are not consistent about whitespace after cookie separators.
   // Split on semicolons with optional whitespace and match the exact cookie name.
-  const item = document.cookie.split(/;\\s*/).find((part) => part.startsWith(prefix));
+  const item = document.cookie.split(/;\s*/).find((part) => part.startsWith(prefix));
   if (!item) return null;
   try { return decodeURIComponent(item.slice(prefix.length)); }
   catch { return item.slice(prefix.length); }
