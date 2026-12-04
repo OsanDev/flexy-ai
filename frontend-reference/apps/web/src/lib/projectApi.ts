@@ -1,8 +1,15 @@
 const API = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 function csrf() {
-  const item = document.cookie.split("; ").find((part) => part.startsWith("flexy_csrf="));
-  if (!item) throw new Error("Session security token is missing. Sign in again.");
-  return decodeURIComponent(item.slice("flexy_csrf=".length));
+  // Android WebView may serialize document.cookie with or without a space
+  // after semicolons. Do not make CSRF lookup depend on that formatting.
+  const item = document.cookie.split(/;\s*/).find((part) => part.startsWith("flexy_csrf="));
+  if (!item) {
+    const visibleNames = document.cookie.split(/;\s*/).filter(Boolean)
+      .map((part) => part.split("=", 1)[0]).join(", ") || "none";
+    throw new Error(`Session security token is missing (visible cookies: ${visibleNames}). Refresh and sign in again.`);
+  }
+  try { return decodeURIComponent(item.slice("flexy_csrf=".length)); }
+  catch { return item.slice("flexy_csrf=".length); }
 }
 async function request<T>(path: string, init: RequestInit = {}, protect = false): Promise<T> {
   const headers = new Headers(init.headers);

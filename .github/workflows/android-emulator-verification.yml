@@ -1,0 +1,90 @@
+name: FLEXY AI Android emulator verification
+
+on:
+  push:
+    branches:
+      - "fix/android-csrf-cookie-parsing"
+  pull_request:
+    branches:
+      - "build/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flexy-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-emulator:
+    name: Build, install, and launch Android APK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: android-actions/setup-android@v4
+      - name: Install Android SDK
+        run: sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Build web application
+        working-directory: frontend-reference/apps/web
+        run: |
+          npm install --no-audit --no-fund
+          npm run build
+          npm install --no-save --no-audit --no-fund @capacitor/core@^8 @capacitor/cli@^8 @capacitor/android@^8
+          node --input-type=module <<'NODE'
+          import { writeFileSync } from "node:fs";
+          writeFileSync("capacitor.config.json", JSON.stringify({
+            appId: "com.flexyai.editor",
+            appName: "FLEXY AI",
+            webDir: "dist"
+          }, null, 2) + "\n");
+          NODE
+          npx cap add android
+          npx cap sync android
+      - name: Assemble debug APK
+        working-directory: frontend-reference/apps/web/android
+        run: ./gradlew --no-daemon assembleDebug
+      - name: Install and launch on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
+          emulator-boot-timeout: 900
+          disable-animations: true
+          script: |
+            adb install -r frontend-reference/apps/web/android/app/build/outputs/apk/debug/app-debug.apk
+            adb shell am start -n com.flexyai.editor/.MainActivity
+            for attempt in $(seq 1 30); do
+              if adb shell pidof com.flexyai.editor >/dev/null 2>&1; then
+                echo "FLEXY AI process is running."
+                break
+              fi
+              if [ "$attempt" -eq 30 ]; then
+                echo "FLEXY AI process did not remain alive. Capturing diagnostics."
+                adb shell dumpsys activity activities || true
+                adb logcat -d -t 1500 || true
+                exit 1
+              fi
+              sleep 2
+            done
+            adb shell dumpsys activity activities | grep -q 'com.flexyai.editor/.MainActivity'
+      - name: Upload Android debug APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flexy-ai-android-debug
+          path: frontend-reference/apps/web/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 14
