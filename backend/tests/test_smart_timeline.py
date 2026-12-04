@@ -215,3 +215,26 @@ def test_beat_sync_ignores_invalid_or_insufficient_markers():
     assert result["beat_sync"] is False
     assert result["clips"][0]["evidence"]["beat_aligned"] is False
     assert any("at least three valid" in warning for warning in result["warnings"])
+
+
+def test_highlights_style_prioritizes_visually_interesting_scenes_over_dialogue_only():
+    assets = [{"id": "v", "type": "video", "duration": 10}]
+    scenes = [
+        {"start": 0, "visual_interest": 0.0, "subject_presence": 0.0, "motion_suitability": 0.0},
+        {"start": 5, "visual_interest": 1.0, "subject_presence": 1.0, "motion_suitability": 1.0},
+    ]
+    dialogue = [{"start": 0.5, "end": 4.5, "text": "Long spoken explanation"}]
+    balanced = build_smart_timeline(assets, scenes, dialogue, 2, "balanced")
+    highlights = build_smart_timeline(assets, scenes, dialogue, 2, "highlights")
+    assert balanced["clips"][0]["evidence"]["scene_start"] == 0
+    assert highlights["clips"][0]["evidence"]["scene_start"] == 5
+    assert highlights["clips"][0]["evidence"]["visual_score"] == 1.0
+    assert highlights["style"] == "highlights"
+
+
+def test_highlights_style_uses_shorter_shot_pacing():
+    result = build_smart_timeline(
+        [{"id": "v", "type": "video", "duration": 20}],
+        [{"start": 0}, {"start": 5}, {"start": 10}, {"start": 15}],
+        [], 10, "highlights")
+    assert all(clip["duration"] <= 2.5 for clip in result["clips"])

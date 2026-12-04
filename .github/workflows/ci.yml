@@ -5,10 +5,13 @@ on:
     branches:
       - main
       - "build/**"
+      - "integration/**"
+      - "feature/**"
   pull_request:
     branches:
       - main
       - "build/**"
+      - "integration/**"
   workflow_dispatch:
 
 permissions:

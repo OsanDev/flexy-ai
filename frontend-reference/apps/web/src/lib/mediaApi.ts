@@ -20,6 +20,16 @@ export interface MediaAsset {
   size_bytes: number; duration: number | null; metadata?: Record<string, unknown>;
 }
 export interface WaveformData { media_id: string; points?: number[]; samples?: number[]; waveform?: number[]; [key: string]: unknown }
+export interface SilenceDetectionResult {
+  media_id: string;
+  available: boolean;
+  method: string;
+  threshold_db: number;
+  minimum_duration_seconds: number;
+  silence_count: number;
+  silences: Array<{ start: number; end: number; duration: number; suggestion: string }>;
+  notice: string;
+}
 export interface AudioQualityResult {
   media_id: string;
   standard: "EBU R128";
@@ -111,6 +121,12 @@ export const mediaApi = {
   },
   audioQuality(projectId: string, mediaId: string) {
     return json<AudioQualityResult>(`/api/projects/${encodeURIComponent(projectId)}/media/${encodeURIComponent(mediaId)}/audio-quality`);
+  },
+  detectSilence(projectId: string, mediaId: string, noiseDb = -35, minDuration = 0.4) {
+    const query = new URLSearchParams({ noise_db: String(noiseDb), min_duration: String(minDuration) });
+    return json<SilenceDetectionResult>(
+      `/api/projects/${encodeURIComponent(projectId)}/media/${encodeURIComponent(mediaId)}/silence?${query}`,
+    );
   },
   detectScenes(projectId: string, mediaId: string, maxScenes = 50, includeVisualScores = true) {
     const boundedMaxScenes = Math.min(50, Math.max(1, Math.floor(maxScenes)));

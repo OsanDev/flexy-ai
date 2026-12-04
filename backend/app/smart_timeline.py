@@ -14,7 +14,7 @@ def build_smart_timeline(
     min_shot_duration: float | None = None,
     beat_times: list[float] | None = None,
 ) -> dict[str, Any]:
-    if style not in {"balanced", "dynamic", "calm"}:
+    if style not in {"balanced", "dynamic", "calm", "highlights"}:
         raise ValueError("Style must be balanced, dynamic, or calm.")
     if not math.isfinite(target_duration) or not 1 <= target_duration <= 600:
         raise ValueError("Target duration must be between 1 and 600 seconds.")
@@ -98,9 +98,9 @@ def build_smart_timeline(
             dialogue_density = min(1.0, dialogue_seconds / scene_length)
             # Prefer scenes with actual supplied speech, while avoiding a blanket
             # penalty for silent visual material. Duration fit is style-specific.
-            preferred = 3.0 if style == "dynamic" else 8.0 if style == "calm" else 5.0
+            preferred = 2.5 if style == "highlights" else 3.0 if style == "dynamic" else 8.0 if style == "calm" else 5.0
             duration_fit = min(1.0, scene_length / preferred)
-            base_score = 70.0 * dialogue_density + 30.0 * duration_fit
+            base_score = (80.0 * dialogue_density + 20.0 * duration_fit) if style == "highlights" else (70.0 * dialogue_density + 30.0 * duration_fit)
             # Optional upstream visual-analysis signals are normalized to [0, 1].
             # This ranker does not claim to run a vision model itself.
             scene_meta = scene_by_start.get(scene_start, {})
@@ -112,13 +112,17 @@ def build_smart_timeline(
                     visual_signals[field] = min(1.0, max(0.0, float(value)))
             visual_score = (sum(visual_signals.values()) / len(visual_signals)
                             if visual_signals else None)
-            score = (0.75 * base_score + 25.0 * visual_score
-                     if visual_score is not None else base_score)
+            if visual_score is None:
+                score = base_score
+            elif style == "highlights":
+                score = 0.45 * base_score + 55.0 * visual_score
+            else:
+                score = 0.75 * base_score + 25.0 * visual_score
             # Pacing is evidence-led rather than a fixed duration for every shot.
             # Dialogue density gives spoken moments room; supplied motion suitability
             # can shorten dynamic edits. Missing signals remain neutral.
             motion = visual_signals.get("motion_suitability", 0.5)
-            if style == "dynamic":
+            if style in {"dynamic", "highlights"}:
                 pacing_factor = 1.0 + 0.10 * dialogue_density - 0.20 * (motion - 0.5)
             elif style == "calm":
                 pacing_factor = 1.0 + 0.25 * dialogue_density - 0.05 * (motion - 0.5)
@@ -147,6 +151,8 @@ def build_smart_timeline(
         shot_cap = max_shot_duration or 15.0
         shot_floor = min_shot_duration or 0.0
         paced_preferred = preferred * candidate["pacing_factor"]
+        if style == "highlights":
+            paced_preferred = min(2.5, paced_preferred)
         desired = min(candidate["scene_length"], max(shot_floor, min(paced_preferred, shot_cap)))
         duration = min(desired, remaining)
         beat_count = None
