@@ -23,7 +23,8 @@ export function ProjectDashboard({ onOpen }: Props) {
     setLoading(true); setError("");
     try {
       const result = await projectApi.list({search, folder, favoritesOnly, sort});
-      setProjects(result.projects); setFolders(result.folders);
+      setProjects(Array.isArray(result.projects) ? result.projects : []);
+      setFolders(Array.isArray(result.folders) ? result.folders.filter((item): item is string => typeof item === "string") : []);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load projects.");
     } finally { setLoading(false); }
@@ -37,8 +38,10 @@ export function ProjectDashboard({ onOpen }: Props) {
     const hydrate = async () => {
       const pairs = await Promise.all(projects.slice(0,24).map(async (project) => {
         try {
-          const {media} = await mediaApi.list(project.id);
-          const candidate = media.find(item => item.mime_type.startsWith("image/") || item.mime_type.startsWith("video/"));
+          const response = await mediaApi.list(project.id);
+          const media = Array.isArray(response?.media) ? response.media : [];
+          const candidate = media.find(item => typeof item?.mime_type === "string"
+            && (item.mime_type.startsWith("image/") || item.mime_type.startsWith("video/")));
           if (!candidate) return [project.id, ""] as const;
           const url = await mediaApi.preview(project.id,candidate);
           if (url) created.push(url);
