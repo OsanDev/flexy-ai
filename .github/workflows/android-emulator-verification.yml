@@ -66,7 +66,19 @@ jobs:
           script: |
             adb install -r frontend-reference/apps/web/android/app/build/outputs/apk/debug/app-debug.apk
             adb shell am start -n com.flexyai.editor/.MainActivity
-            adb shell pidof com.flexyai.editor
+            for attempt in $(seq 1 30); do
+              if adb shell pidof com.flexyai.editor >/dev/null 2>&1; then
+                echo "FLEXY AI process is running."
+                break
+              fi
+              if [ "$attempt" -eq 30 ]; then
+                echo "FLEXY AI process did not remain alive. Capturing diagnostics."
+                adb shell dumpsys activity activities || true
+                adb logcat -d -t 1500 || true
+                exit 1
+              fi
+              sleep 2
+            done
             adb shell dumpsys activity activities | grep -q 'com.flexyai.editor/.MainActivity'
       - name: Upload Android debug APK
         if: success()
