@@ -3,17 +3,18 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./styles.css";
 
-type ErrorBoundaryState = { error: Error | null };
+type ErrorBoundaryState = { error: Error | null; componentStack: string };
 
 class AppErrorBoundary extends React.Component<React.PropsWithChildren, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { error: null };
+  state: ErrorBoundaryState = { error: null, componentStack: "" };
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
-    return { error };
+    return { error, componentStack: "" };
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
-    console.error("FLEXY AI render failure", error, info.componentStack);
+    this.setState({ componentStack: info.componentStack ?? "" });
+    console.error("FLEXY AI render failure", error, error.stack, info.componentStack);
   }
 
   render() {
@@ -41,6 +42,14 @@ class AppErrorBoundary extends React.Component<React.PropsWithChildren, ErrorBou
             color: "#ffb4c0",
             fontSize: 12,
           }}>{this.state.error.message || "Unknown rendering error"}</pre>
+          <details style={{ margin: "16px 0", color: "#c4c8d8" }}>
+            <summary style={{ cursor: "pointer", padding: "8px 0" }}>Technical error details</summary>
+            <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", fontSize: 10, color: "#c4c8d8" }}>
+              {this.state.error.stack || "No JavaScript stack was provided."}
+              {"\\n\\nReact component stack:\\n"}
+              {this.state.componentStack || "No React component stack was provided."}
+            </pre>
+          </details>
           <button
             type="button"
             onClick={() => window.location.reload()}

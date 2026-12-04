@@ -33,7 +33,13 @@ export const projectApi = {
     if (normalized.favoritesOnly) query.set("favorites_only", "true");
     if (normalized.sort) query.set("sort", normalized.sort);
     const suffix = query.toString() ? `?${query.toString()}` : "";
-    return request<{projects:ProjectSummary[];folders:string[];sort:string}>(`/api/projects${suffix}`);
+    return request<Partial<{projects:ProjectSummary[];folders:string[];sort:string}>>(`/api/projects${suffix}`).then((payload) => ({
+      // Treat an incomplete/older API response as an empty dashboard instead of
+      // allowing undefined.projects.length or undefined.folders.map to crash React.
+      projects: Array.isArray(payload?.projects) ? payload.projects : [],
+      folders: Array.isArray(payload?.folders) ? payload.folders : [],
+      sort: typeof payload?.sort === "string" ? payload.sort : "updated_desc",
+    }));
   },
   organize(projectId:string, patch:{folder_name?:string;is_favorite?:boolean}) {
     return request<ProjectSummary>(`/api/projects/${encodeURIComponent(projectId)}/organization`, {

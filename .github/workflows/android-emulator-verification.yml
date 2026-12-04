@@ -9,6 +9,7 @@ on:
       - "android/**"
       - "integration/**"
       - "feature/**"
+      - "fix/**"
   pull_request:
     branches:
       - main
@@ -86,8 +87,34 @@ jobs:
                   content = path.read_text()
                   content = content.replace("mavenCentral()", mirror + chr(10) + "        mavenCentral()")
                   path.write_text(content)
+
+          # Prevent app-private data from being included in Android device/cloud backups.
+          manifest = root / "app/src/main/AndroidManifest.xml"
+          text = manifest.read_text()
+          application_tag = "<application"
+          if application_tag not in text:
+              raise SystemExit("Android manifest has no application element")
+          text = text.replace(
+              application_tag,
+              application_tag + '\n        android:allowBackup="false"\n        android:fullBackupContent="false"',
+              1,
+          )
+          if 'android:allowBackup="false"' not in text or 'android:fullBackupContent="false"' not in text:
+              raise SystemExit("Android backup hardening was not applied")
+          manifest.write_text(text)
           PY
           npx cap sync android
+
+      - name: Verify Android backup protections
+        working-directory: frontend-reference/apps/web
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          manifest = Path("android/app/src/main/AndroidManifest.xml").read_text()
+          assert 'android:allowBackup="false"' in manifest, "allowBackup must be false"
+          assert 'android:fullBackupContent="false"' in manifest, "fullBackupContent must be false"
+          print("Android app backup protections verified")
+          PY
 
       - name: Assemble debug APK
         working-directory: frontend-reference/apps/web/android
