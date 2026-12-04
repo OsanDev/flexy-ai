@@ -3,17 +3,18 @@ import ReactDOM from "react-dom/client";
 import App from "./App";
 import "./styles.css";
 
-type ErrorBoundaryState = { error: Error | null };
+type ErrorBoundaryState = { error: Error | null; componentStack: string };
 
 class AppErrorBoundary extends React.Component<React.PropsWithChildren, ErrorBoundaryState> {
-  state: ErrorBoundaryState = { error: null };
+  state: ErrorBoundaryState = { error: null, componentStack: "" };
 
   static getDerivedStateFromError(error: Error): ErrorBoundaryState {
     return { error };
   }
 
   componentDidCatch(error: Error, info: React.ErrorInfo) {
-    console.error("FLEXY AI render failure", error, info.componentStack);
+    this.setState({ componentStack: info.componentStack ?? "" });
+    console.error("FLEXY AI render failure", error, error.stack, info.componentStack);
   }
 
   render() {
