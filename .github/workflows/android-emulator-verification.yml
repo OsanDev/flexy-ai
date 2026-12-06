@@ -30,7 +30,7 @@ jobs:
   android-emulator:
     name: Build, install, and launch FLEXY AI
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -50,7 +50,7 @@ jobs:
         uses: android-actions/setup-android@v4
 
       - name: Install Android platform and build tools
-        run: sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-28;google_apis;x86_64"
 
       - name: Install web and Capacitor dependencies
         working-directory: frontend-reference/apps/web
@@ -126,19 +126,37 @@ jobs:
         run: ./gradlew --no-daemon assembleDebug
 
       - name: Install and launch on Android emulator
-        uses: reactivecircus/android-emulator-runner@v2
         env:
-          # GitHub-hosted runners may lack KVM. Permit the emulator's TCG fallback.
+          # GitHub-hosted runners may lack KVM; use the emulator's software CPU mode.
           ANDROID_I_WANT_MY_TCG: "yes"
-        with:
-          api-level: 30
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
-          emulator-boot-timeout: 900
-          disable-animations: true
-          script: bash .github/scripts/android-emulator-smoke.sh
+        run: |
+          set -euo pipefail
+          echo "no" | avdmanager create avd --force -n flexy-api28 --package "system-images;android-28;google_apis;x86_64" --device "pixel_2"
+          adb start-server
+          nohup "$ANDROID_HOME/emulator/emulator" -avd flexy-api28 -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -memory 2048 -cores 2 -accel off > /tmp/flexy-emulator.log 2>&1 &
+          emulator_pid=$!
+          cleanup() {
+            adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
+            kill "$emulator_pid" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          adb -s emulator-5554 wait-for-device
+          booted=""
+          for attempt in $(seq 1 300); do
+            booted="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            if [[ "$booted" == "1" ]]; then break; fi
+            sleep 3
+          done
+          if [[ "$booted" != "1" ]]; then
+            cat /tmp/flexy-emulator.log
+            adb -s emulator-5554 logcat -d -t 2000 || true
+            echo "Android emulator did not finish booting"
+            exit 1
+          fi
+          echo "Emulator boot complete; waiting for Android services to stabilize"
+          sleep 30
+          adb -s emulator-5554 shell getprop sys.boot_completed
+          bash .github/scripts/android-emulator-smoke.sh
 
       - name: Archive Android debug artifacts
         if: success()
