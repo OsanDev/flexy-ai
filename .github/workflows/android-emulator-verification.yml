@@ -91,6 +91,7 @@ jobs:
 
           # Prevent app-private data from being included in Android device/cloud backups.
           manifest = root / "app/src/main/AndroidManifest.xml"
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
           tree = ET.parse(manifest)
           application = tree.getroot().find("application")
           if application is None:
