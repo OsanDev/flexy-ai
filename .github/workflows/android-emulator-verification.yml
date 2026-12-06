@@ -80,6 +80,7 @@ jobs:
           # Use Google's Maven Central mirror first to avoid transient Maven Central 429s.
           python3 - <<'PY'
           from pathlib import Path
+          import xml.etree.ElementTree as ET
           root = Path("android")
           mirror = 'maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }'
           for path in [root / "build.gradle", root / "settings.gradle"]:
@@ -90,18 +91,18 @@ jobs:
 
           # Prevent app-private data from being included in Android device/cloud backups.
           manifest = root / "app/src/main/AndroidManifest.xml"
-          text = manifest.read_text()
-          application_tag = "<application"
-          if application_tag not in text:
+          tree = ET.parse(manifest)
+          application = tree.getroot().find("application")
+          if application is None:
               raise SystemExit("Android manifest has no application element")
-          text = text.replace(
-              application_tag,
-              application_tag + '\n        android:allowBackup="false"\n        android:fullBackupContent="false"',
-              1,
-          )
-          if 'android:allowBackup="false"' not in text or 'android:fullBackupContent="false"' not in text:
+          android_ns = "{http://schemas.android.com/apk/res/android}"
+          application.set(android_ns + "allowBackup", "false")
+          # allowBackup=false disables backup; fullBackupContent is a resource reference,
+          # not a boolean, so do not write the invalid literal "false" there.
+          tree.write(manifest, encoding="utf-8", xml_declaration=True)
+          verified = ET.parse(manifest).getroot().find("application")
+          if verified is None or verified.get(android_ns + "allowBackup") != "false":
               raise SystemExit("Android backup hardening was not applied")
-          manifest.write_text(text)
           PY
           npx cap sync android
 
@@ -110,10 +111,13 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          manifest = Path("android/app/src/main/AndroidManifest.xml").read_text()
-          assert 'android:allowBackup="false"' in manifest, "allowBackup must be false"
-          assert 'android:fullBackupContent="false"' in manifest, "fullBackupContent must be false"
-          print("Android app backup protections verified")
+          import xml.etree.ElementTree as ET
+          manifest = ET.parse("android/app/src/main/AndroidManifest.xml").getroot()
+          application = manifest.find("application")
+          assert application is not None, "application element is required"
+          android_ns = "{http://schemas.android.com/apk/res/android}"
+          assert application.get(android_ns + "allowBackup") == "false", "allowBackup must be false"
+          print("Android app backup protection verified")
           PY
 
       - name: Assemble debug APK
