@@ -131,7 +131,7 @@ jobs:
           # GitHub-hosted runners may lack KVM. Permit the emulator's TCG fallback.
           ANDROID_I_WANT_MY_TCG: "yes"
         with:
-          api-level: 35
+          api-level: 30
           target: google_apis
           arch: x86_64
           profile: pixel_2
