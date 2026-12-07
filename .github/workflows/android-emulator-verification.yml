@@ -134,7 +134,14 @@ jobs:
           echo "no" | avdmanager create avd --force -n flexy-api28 --package "system-images;android-28;google_apis;x86_64" --device "pixel_2"
           avdmanager list avd
           adb start-server
-          # GitHub-hosted Ubuntu runners expose KVM; Android Emulator requires hardware CPU acceleration.
+          # Hosted runners expose /dev/kvm, but the runner user may not be in the kvm group.
+          # Grant access only on this disposable CI runner before checking hardware acceleration.
+          if [[ -e /dev/kvm ]]; then
+            sudo chmod a+rw /dev/kvm
+          else
+            echo "KVM device /dev/kvm is unavailable on this runner"
+            exit 1
+          fi
           "$ANDROID_HOME/emulator/emulator" -accel-check
           nohup "$ANDROID_HOME/emulator/emulator" -avd flexy-api28 -port 5554 -no-window -accel on -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -memory 2048 -cores 2 > /tmp/flexy-emulator.log 2>&1 &
           emulator_pid=$!
