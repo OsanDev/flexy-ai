@@ -128,6 +128,9 @@ jobs:
       - name: Install and launch on Android emulator
         run: |
           set -euo pipefail
+          # Keep AVD creation and emulator lookup on the same explicit directory.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo "no" | avdmanager create avd --force -n flexy-api28 --package "system-images;android-28;google_apis;x86_64" --device "pixel_2"
           avdmanager list avd
           adb start-server
