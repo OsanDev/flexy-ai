@@ -50,7 +50,7 @@ jobs:
         uses: android-actions/setup-android@v4
 
       - name: Install Android platform and build tools
-        run: sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-28;google_apis;arm64-v8a"
+        run: sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-28;google_apis;x86_64"
 
       - name: Install web and Capacitor dependencies
         working-directory: frontend-reference/apps/web
@@ -131,10 +131,11 @@ jobs:
           # Keep AVD creation and emulator lookup on the same explicit directory.
           export ANDROID_AVD_HOME="$HOME/.android/avd"
           mkdir -p "$ANDROID_AVD_HOME"
-          echo "no" | avdmanager create avd --force -n flexy-api28 --package "system-images;android-28;google_apis;arm64-v8a" --device "pixel_2"
+          echo "no" | avdmanager create avd --force -n flexy-api28 --package "system-images;android-28;google_apis;x86_64" --device "pixel_2"
           avdmanager list avd
           adb start-server
-          # Use ARM64 software emulation because GitHub hosted runners may not expose KVM.
+          # Match the x86_64 GitHub-hosted runner architecture. ARM64 guests cannot run on this QEMU2 host.
+          # Keep acceleration disabled so the workflow also works when KVM is unavailable.
           nohup "$ANDROID_HOME/emulator/emulator" -avd flexy-api28 -port 5554 -no-window -accel off -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -memory 2048 -cores 2 > /tmp/flexy-emulator.log 2>&1 &
           emulator_pid=$!
           cleanup() {
