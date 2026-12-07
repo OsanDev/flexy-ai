@@ -126,21 +126,71 @@ jobs:
         run: ./gradlew --no-daemon assembleDebug
 
       - name: Install and launch on Android emulator
-        env:
-          # GitHub-hosted runners may lack KVM; use the emulator's software CPU mode.
-          ANDROID_I_WANT_MY_TCG: "yes"
         run: |
           set -euo pipefail
           echo "no" | avdmanager create avd --force -n flexy-api28 --package "system-images;android-28;google_apis;x86_64" --device "pixel_2"
+          avdmanager list avd
           adb start-server
-          nohup "$ANDROID_HOME/emulator/emulator" -avd flexy-api28 -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -memory 2048 -cores 2 -accel off > /tmp/flexy-emulator.log 2>&1 &
+          # Let the emulator select the runner's available acceleration instead of
+          # forcing slow software CPU emulation, which previously never registered with ADB.
+          nohup "$ANDROID_HOME/emulator/emulator" -avd flexy-api28 -port 5554 -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -memory 2048 -cores 2 > /tmp/flexy-emulator.log 2>&1 &
           emulator_pid=$!
           cleanup() {
             adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
             kill "$emulator_pid" >/dev/null 2>&1 || true
           }
           trap cleanup EXIT
-          adb -s emulator-5554 wait-for-device
+          connected=""
+          for attempt in $(seq 1 90); do
+            if adb devices | grep -qE '^emulator-5554[[:space:]]+device          for attempt in $(seq 1 300); do
+            booted="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            if [[ "$booted" == "1" ]]; then break; fi
+            sleep 3
+          done
+          if [[ "$booted" != "1" ]]; then
+            cat /tmp/flexy-emulator.log
+            adb -s emulator-5554 logcat -d -t 2000 || true
+            echo "Android emulator did not finish booting"
+            exit 1
+          fi
+          echo "Emulator boot complete; waiting for Android services to stabilize"
+          sleep 30
+          adb -s emulator-5554 shell getprop sys.boot_completed
+          bash .github/scripts/android-emulator-smoke.sh
+
+      - name: Archive Android debug artifacts
+        if: success()
+        working-directory: frontend-reference/apps/web/android
+        run: zip -qr ../android-project-debug.zip . -x '.gradle/*' '*/.gradle/*' 'build/*' '*/build/*' 'local.properties'
+
+      - name: Upload Android debug artifacts
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flexy-ai-android-debug
+          path: |
+            frontend-reference/apps/web/android/app/build/outputs/apk/debug/app-debug.apk
+            frontend-reference/apps/web/android-project-debug.zip
+          if-no-files-found: error
+          retention-days: 14
+; then
+              connected="1"
+              break
+            fi
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "Android emulator process exited before registering with ADB"
+              cat /tmp/flexy-emulator.log
+              adb devices -l || true
+              exit 1
+            fi
+            sleep 2
+          done
+          if [[ "$connected" != "1" ]]; then
+            echo "Android emulator did not register with ADB within 3 minutes"
+            cat /tmp/flexy-emulator.log
+            adb devices -l || true
+            exit 1
+          fi
           booted=""
           for attempt in $(seq 1 300); do
             booted="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
