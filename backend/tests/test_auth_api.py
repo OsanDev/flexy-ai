@@ -97,6 +97,27 @@ def test_logout_requires_csrf_and_revokes_session(tmp_path, monkeypatch):
     assert client.get("/api/auth/me").status_code == 401
 
 
+
+
+def test_csrf_endpoint_returns_api_host_token_for_frontend(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    response = client.get("/api/auth/csrf", headers=_origin())
+    assert response.status_code == 200
+    token = response.json()["csrf_token"]
+    assert token
+    assert client.cookies.get("flexy_csrf") == token
+
+    # The returned token is accepted by the existing double-submit check.
+    credentials = {"email": "editor@example.com", "password": "a-long-secure-password"}
+    assert client.post("/api/auth/register", json=credentials, headers=_origin()).status_code == 201
+    protected = client.post(
+        "/api/projects",
+        json={"name": "CSRF test", "project": {"id": "csrf-test"}, "expected_revision": 0},
+        headers={**_origin(), "x-csrf-token": client.cookies["flexy_csrf"]},
+    )
+    assert protected.status_code in (200, 201)
+
+
 def test_mobile_cross_site_cookie_policy_requires_secure_and_sets_none(monkeypatch):
     monkeypatch.setenv("FLEXY_COOKIE_SECURE", "true")
     monkeypatch.setenv("FLEXY_COOKIE_SAMESITE", "none")
