@@ -18,6 +18,9 @@ test("mocked browser workflow: sign in, import, edit, autosave and download rend
     });
 
     if (path === "/api/auth/me" && method === "GET") return json({ detail: "Not signed in" }, 401);
+    if (path === "/api/auth/csrf" && method === "GET") {
+      return json({ csrf_token: "e2e-csrf-token" });
+    }
     if (path === "/api/auth/login" && method === "POST") {
       return json({ id: "user-1", email: "editor@example.com" }, 200, {
         "set-cookie": "flexy_csrf=e2e-csrf-token; Path=/; SameSite=Lax",
