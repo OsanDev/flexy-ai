@@ -1,7 +1,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const root = new URL("../dist/", import.meta.url);
+const root = fileURLToPath(new URL("../dist/", import.meta.url));
 const forbidden = [
   ["DEVELOPMENT HARNESS", /DEVELOPMENT\s+HARNESS/i],
   ["NOT A PRODUCTION EDITOR", /NOT A PRODUCTION EDITOR/i],
@@ -36,7 +37,7 @@ const violations = [];
 for (const file of files) {
   const content = await readFile(file, "utf8");
   for (const [label, pattern] of forbidden) {
-    if (pattern.test(content)) violations.push(`${label} found in ${relative(root.pathname, file)}`);
+    if (pattern.test(content)) violations.push(`${label} found in ${relative(root, file)}`);
   }
 }
 if (violations.length) {
