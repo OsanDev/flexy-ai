@@ -105,7 +105,7 @@ class Credentials(BaseModel):
 
 def _origins():
     raw = os.getenv("FLEXY_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
-    return {v.strip().rstrip("/") for v in raw.split(",") if v.strip()}
+    return {v.strip().rstrip("/") for v in raw.split(",") if v.strip()} | {"https://localhost"}
 
 def _origin_check(request: Request):
     origin = request.headers.get("origin", "").rstrip("/")
@@ -129,13 +129,44 @@ def current_user(request: Request):
         raise HTTPException(401, "Authentication required.")
     return user
 
-def _issue(response: Response, token: str):
+def _cookie_policy() -> tuple[bool, str]:
     secure = os.getenv("FLEXY_COOKIE_SECURE", "true").lower() == "true"
+    configured_same_site = os.getenv("FLEXY_COOKIE_SAMESITE", "").strip().lower()
+    # Secure deployments use cross-site cookies by default because the web app,
+    # Android WebView, and API are served from different origins. Local HTTP
+    # development remains Lax unless explicitly configured otherwise.
+    same_site = configured_same_site or ("none" if secure else "lax")
+    if same_site not in {"lax", "strict", "none"}:
+        raise RuntimeError("FLEXY_COOKIE_SAMESITE must be lax, strict, or none.")
+    if same_site == "none" and not secure:
+        raise RuntimeError("FLEXY_COOKIE_SAMESITE=none requires FLEXY_COOKIE_SECURE=true.")
+    return secure, same_site
+
+
+def _issue(response: Response, token: str):
+    secure, same_site = _cookie_policy()
     csrf = secrets.token_urlsafe(32)
     response.set_cookie(COOKIE, token, max_age=7*86400, httponly=True,
-                        secure=secure, samesite="lax", path="/")
+                        secure=secure, samesite=same_site, path="/")
     response.set_cookie(CSRF, csrf, max_age=7*86400, httponly=False,
-                        secure=secure, samesite="lax", path="/")
+                        secure=secure, samesite=same_site, path="/")
+
+@router.get("/csrf")
+def csrf_token(request: Request, response: Response):
+    """Return a CSRF token to the credentialed, exact-origin frontend.
+
+    The CSRF cookie belongs to the API host and cannot be read with
+    document.cookie by a frontend hosted on another domain. This endpoint
+    provides the matching token over the already origin-checked CORS channel.
+    """
+    _origin_check(request)
+    token = request.cookies.get(CSRF, "")
+    if not token:
+        secure, same_site = _cookie_policy()
+        token = secrets.token_urlsafe(32)
+        response.set_cookie(CSRF, token, max_age=7*86400, httponly=False,
+                            secure=secure, samesite=same_site, path="/")
+    return {"csrf_token": token}
 
 @router.post("/register", status_code=201)
 def register(payload: Credentials, request: Request, response: Response):

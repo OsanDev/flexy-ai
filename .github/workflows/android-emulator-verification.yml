@@ -9,6 +9,7 @@ on:
       - "android/**"
       - "integration/**"
       - "feature/**"
+      - "fix/**"
   pull_request:
     branches:
       - main
@@ -29,7 +30,7 @@ jobs:
   android-emulator:
     name: Build, install, and launch FLEXY AI
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -49,14 +50,35 @@ jobs:
         uses: android-actions/setup-android@v4
 
       - name: Install Android platform and build tools
-        run: sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+        run: sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" "emulator" "system-images;android-28;google_apis;x86_64"
 
       - name: Install web and Capacitor dependencies
         working-directory: frontend-reference/apps/web
         run: npm install --no-audit --no-fund
 
+      - name: Validate production API origin for Android
+        working-directory: frontend-reference/apps/web
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://flexy-ai-backend-production.up.railway.app' }}
+        run: |
+          node --input-type=module <<'NODE'
+          const raw = process.env.VITE_API_BASE_URL?.trim();
+          if (!raw) {
+            throw new Error("No Android API origin is configured. Set the GitHub Actions repository variable VITE_API_BASE_URL or restore the documented production HTTPS fallback.");
+          }
+          let api;
+          try { api = new URL(raw); }
+          catch { throw new Error("VITE_API_BASE_URL must be a valid absolute HTTPS URL."); }
+          if (api.protocol !== "https:" || !api.hostname || api.username || api.password || api.search || api.hash || (api.pathname !== "/" && api.pathname !== "")) {
+            throw new Error("VITE_API_BASE_URL must be an HTTPS origin only, without credentials, path, query, or fragment.");
+          }
+          console.log("Android API origin validated:", api.origin);
+          NODE
+
       - name: Typecheck and build web assets
         working-directory: frontend-reference/apps/web
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://flexy-ai-backend-production.up.railway.app' }}
         run: npm run build
 
       - name: Install Capacitor toolchain
@@ -71,14 +93,19 @@ jobs:
           const config = {
             appId: "com.flexyai.editor",
             appName: "FLEXY AI",
-            webDir: "dist"
+            webDir: "dist",
+            server: { androidScheme: "https" }
           };
+          if (config.server.androidScheme !== "https") {
+            throw new Error("Android WebView scheme must remain HTTPS.");
+          }
           writeFileSync("capacitor.config.json", JSON.stringify(config, null, 2) + "\n");
           NODE
           npx cap add android
           # Use Google's Maven Central mirror first to avoid transient Maven Central 429s.
           python3 - <<'PY'
           from pathlib import Path
+          import xml.etree.ElementTree as ET
           root = Path("android")
           mirror = 'maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }'
           for path in [root / "build.gradle", root / "settings.gradle"]:
@@ -86,27 +113,128 @@ jobs:
                   content = path.read_text()
                   content = content.replace("mavenCentral()", mirror + chr(10) + "        mavenCentral()")
                   path.write_text(content)
+
+          # Prevent app-private data from being included in Android device/cloud backups.
+          manifest = root / "app/src/main/AndroidManifest.xml"
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          tree = ET.parse(manifest)
+          application = tree.getroot().find("application")
+          if application is None:
+              raise SystemExit("Android manifest has no application element")
+          android_ns = "{http://schemas.android.com/apk/res/android}"
+          application.set(android_ns + "allowBackup", "false")
+          # allowBackup=false disables backup; fullBackupContent is a resource reference,
+          # not a boolean, so do not write the invalid literal "false" there.
+          tree.write(manifest, encoding="utf-8", xml_declaration=True)
+          verified = ET.parse(manifest).getroot().find("application")
+          if verified is None or verified.get(android_ns + "allowBackup") != "false":
+              raise SystemExit("Android backup hardening was not applied")
           PY
           npx cap sync android
 
+      - name: Verify Android backup protections
+        working-directory: frontend-reference/apps/web
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          manifest = ET.parse("android/app/src/main/AndroidManifest.xml").getroot()
+          application = manifest.find("application")
+          assert application is not None, "application element is required"
+          android_ns = "{http://schemas.android.com/apk/res/android}"
+          assert application.get(android_ns + "allowBackup") == "false", "allowBackup must be false"
+          import json
+          config = json.loads(Path("capacitor.config.json").read_text())
+          assert config.get("server", {}).get("androidScheme") == "https", "Android scheme must be HTTPS"
+          print("Android backup protection and HTTPS WebView scheme verified")
+          PY
+
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
       - name: Assemble debug APK
         working-directory: frontend-reference/apps/web/android
-        run: ./gradlew --no-daemon assembleDebug
+        run: |
+          set -euo pipefail
+          # Maven Central can temporarily rate-limit hosted CI runners (HTTP 429).
+          # Retry the dependency-resolution/build step before treating it as a code failure.
+          for attempt in 1 2 3; do
+            echo "Gradle assemble attempt ${attempt}/3"
+            if ./gradlew --no-daemon --stacktrace assembleDebug; then
+              exit 0
+            fi
+            if [[ "${attempt}" -lt 3 ]]; then
+              delay=$((attempt * 30))
+              echo "Gradle build failed; retrying after ${delay}s"
+              sleep "${delay}"
+            fi
+          done
+          echo "Gradle assemble failed after 3 attempts"
+          exit 1
 
       - name: Install and launch on Android emulator
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          # GitHub-hosted runners may lack KVM. Permit the emulator's TCG fallback.
-          ANDROID_I_WANT_MY_TCG: "yes"
-        with:
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none
-          emulator-boot-timeout: 900
-          disable-animations: true
-          script: bash .github/scripts/android-emulator-smoke.sh
+        run: |
+          set -euo pipefail
+          # Keep AVD creation and emulator lookup on the same explicit directory.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "no" | avdmanager create avd --force -n flexy-api28 --package "system-images;android-28;google_apis;x86_64" --device "pixel_2"
+          avdmanager list avd
+          adb start-server
+          # Hosted runners expose /dev/kvm, but the runner user may not be in the kvm group.
+          # Grant access only on this disposable CI runner before checking hardware acceleration.
+          if [[ -e /dev/kvm ]]; then
+            sudo chmod a+rw /dev/kvm
+          else
+            echo "KVM device /dev/kvm is unavailable on this runner"
+            exit 1
+          fi
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          nohup "$ANDROID_HOME/emulator/emulator" -avd flexy-api28 -port 5554 -no-window -accel on -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -memory 2048 -cores 2 > /tmp/flexy-emulator.log 2>&1 &
+          emulator_pid=$!
+          cleanup() {
+            adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
+            kill "$emulator_pid" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          connected=""
+          for attempt in $(seq 1 90); do
+            if adb devices | grep -qE '^emulator-5554[[:space:]]+device$'; then
+              connected="1"
+              break
+            fi
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "Android emulator process exited before registering with ADB"
+              cat /tmp/flexy-emulator.log
+              adb devices -l || true
+              exit 1
+            fi
+            sleep 2
+          done
+          if [[ "$connected" != "1" ]]; then
+            echo "Android emulator did not register with ADB within 3 minutes"
+            cat /tmp/flexy-emulator.log
+            adb devices -l || true
+            exit 1
+          fi
+          booted=""
+          for attempt in $(seq 1 300); do
+            booted="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            if [[ "$booted" == "1" ]]; then break; fi
+            sleep 3
+          done
+          if [[ "$booted" != "1" ]]; then
+            cat /tmp/flexy-emulator.log
+            adb -s emulator-5554 logcat -d -t 2000 || true
+            echo "Android emulator did not finish booting"
+            exit 1
+          fi
+          echo "Emulator boot complete; waiting for Android services to stabilize"
+          sleep 30
+          adb -s emulator-5554 shell getprop sys.boot_completed
+          bash .github/scripts/android-emulator-smoke.sh
 
       - name: Archive Android debug artifacts
         if: success()

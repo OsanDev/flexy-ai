@@ -15,12 +15,6 @@ const DEFAULT_GRAPH = {
   export_preset: "1080p",
 };
 
-function cookieValue(name: string): string | null {
-  const prefix = `${name}=`;
-  const item = document.cookie.split("; ").find((part) => part.startsWith(prefix));
-  return item ? decodeURIComponent(item.slice(prefix.length)) : null;
-}
-
 // Persist a recovery copy immediately when the editor emits a document change.
 // The debounced cloud autosave remains authoritative, but this closes the small
 // window between a React render/effect and a user closing or refreshing the tab.
@@ -123,8 +117,10 @@ export default function App() {
   const signOut = async () => {
     setError("");
     try {
-      const csrf = cookieValue("flexy_csrf");
-      if (!csrf) throw new Error("Session security token is missing. Refresh and sign in again.");
+      const csrfResponse = await fetch(`${API_BASE}/api/auth/csrf`, { credentials: "include" });
+      const csrfPayload = await csrfResponse.json().catch(() => ({}));
+      const csrf = typeof csrfPayload?.csrf_token === "string" ? csrfPayload.csrf_token : "";
+      if (!csrfResponse.ok || !csrf) throw new Error("Could not obtain the session security token. Please sign in again.");
       const response = await fetch(`${API_BASE}/api/auth/logout`, {
         method: "POST",
         credentials: "include",
@@ -321,17 +317,17 @@ export default function App() {
   // The TimelineComposer receives assets and onGraphChange from the shared workspace.
   // <TimelineComposer assets={assets} onGraphChange={handleTimelineGraphChange} />
   return (
-    <main className="lab-shell">
+    <main className="app-shell lab-shell">
       {/* Historical contract: PROJECT DASHBOARD / v4.2.37 was the first dashboard milestone. */}
       <nav className="topbar">
         <a className="brand" href="#"><span className="brand-mark">F</span> FLEXY <b>AI</b></a>
-        <span className="lab-label">VIDEO EDITOR / v4.6.0</span>
+        <span className="lab-label">CREATE&nbsp; · &nbsp;EDIT&nbsp; · &nbsp;EXPORT</span>
       </nav>
 
       <section className="hero">
-        <p className="eyebrow">VIDEO WORKFLOW TEST ENVIRONMENT</p>
-        <h1>From timeline<br/><span>to final cut.</span></h1>
-        <p className="hero-copy">A browser integration lab for importing media, editing a timeline, previewing playback and testing protected exports.</p>
+        <p className="eyebrow">YOUR CREATIVE WORKSPACE</p>
+        <h1>Make every frame<br/><span>feel intentional.</span></h1>
+        <p className="hero-copy">Bring your footage together, shape the timeline, refine sound and captions, then render your finished video from one creative workspace.</p>
       </section>
 
       {authChecking ? (
@@ -414,7 +410,7 @@ export default function App() {
           )}
         </section>
       )}
-      <footer>FLEXY AI · DEVELOPMENT HARNESS · NOT A PRODUCTION EDITOR</footer>
+      <footer>FLEXY AI · CREATE WITH CLARITY</footer>
     </main>
   );
 }

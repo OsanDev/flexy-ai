@@ -1,12 +1,15 @@
 const API = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
-function csrf() {
-  const item = document.cookie.split("; ").find((part) => part.startsWith("flexy_csrf="));
-  if (!item) throw new Error("Session security token is missing. Sign in again.");
-  return decodeURIComponent(item.slice("flexy_csrf=".length));
+async function csrf(): Promise<string> {
+  const response = await fetch(`${API}/api/auth/csrf`, { credentials: "include" });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || typeof payload?.csrf_token !== "string" || !payload.csrf_token) {
+    throw new Error(typeof payload?.detail === "string" ? payload.detail : "Could not obtain the session security token. Please sign in again.");
+  }
+  return payload.csrf_token;
 }
 async function request<T>(path: string, init: RequestInit = {}, protect = false): Promise<T> {
   const headers = new Headers(init.headers);
-  if (protect) headers.set("X-CSRF-Token", csrf());
+  if (protect) headers.set("X-CSRF-Token", await csrf());
   const response = await fetch(`${API}${path}`, { ...init, headers, credentials: "include" });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -33,7 +36,13 @@ export const projectApi = {
     if (normalized.favoritesOnly) query.set("favorites_only", "true");
     if (normalized.sort) query.set("sort", normalized.sort);
     const suffix = query.toString() ? `?${query.toString()}` : "";
-    return request<{projects:ProjectSummary[];folders:string[];sort:string}>(`/api/projects${suffix}`);
+    return request<Partial<{projects:ProjectSummary[];folders:string[];sort:string}>>(`/api/projects${suffix}`).then((payload) => ({
+      // Treat an incomplete/older API response as an empty dashboard instead of
+      // allowing undefined.projects.length or undefined.folders.map to crash React.
+      projects: Array.isArray(payload?.projects) ? payload.projects : [],
+      folders: Array.isArray(payload?.folders) ? payload.folders : [],
+      sort: typeof payload?.sort === "string" ? payload.sort : "updated_desc",
+    }));
   },
   organize(projectId:string, patch:{folder_name?:string;is_favorite?:boolean}) {
     return request<ProjectSummary>(`/api/projects/${encodeURIComponent(projectId)}/organization`, {

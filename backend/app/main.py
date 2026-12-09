@@ -121,7 +121,7 @@ async def fail_closed_unintegrated_routes(request, call_next):
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=configured_cors_origins(),
+    allow_origins=list(dict.fromkeys(configured_cors_origins() + ["https://localhost"])),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

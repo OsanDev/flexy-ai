@@ -576,3 +576,30 @@ input:focus,textarea:focus{border-color:var(--flexy-aqua);box-shadow:0 0 0 3px v
 .dialogue-pause-trim-actions { display:grid; gap:8px; padding:10px; border:1px solid var(--border,#394150); border-radius:9px; }
 .dialogue-pause-trim-actions p { margin:0; font-size:12px; opacity:.78; }
 .dialogue-pause-trim-actions button { justify-self:start; min-height:40px; padding:0 14px; }
+
+
+/* Product shell refinement */
+.app-shell{max-width:1240px;padding:0 clamp(16px,3vw,42px) 44px}
+.app-shell .topbar{height:78px;position:relative}
+.app-shell .brand{font-size:15px;letter-spacing:.14em}
+.app-shell .lab-label{padding:9px 13px;border:1px solid #ffffff20;border-radius:999px;background:#ffffff08;color:#c5c9dd}
+.app-shell .hero{padding:clamp(42px,7vw,78px) 0 34px;position:relative}
+.app-shell .hero:after{content:"";display:block;width:min(100%,720px);height:1px;margin-top:34px;background:linear-gradient(90deg,#a994ff88,transparent)}
+.app-shell .hero h1{max-width:850px;font-size:clamp(42px,7.5vw,82px);line-height:.99}
+.app-shell .hero-copy{font-size:clamp(14px,1.5vw,16px);max-width:620px}
+.app-shell .workspace{gap:18px}
+.app-shell .project-dashboard{margin-top:0}
+.app-shell .panel,.app-shell .flexy-export-panel{backdrop-filter:blur(18px);box-shadow:0 22px 70px #0005}
+.app-shell button{min-height:44px;transition:transform .16s ease,border-color .16s ease,filter .16s ease}
+.app-shell button:not(:disabled):active{transform:translateY(1px)}
+.app-shell button:focus-visible,.app-shell a:focus-visible{outline:2px solid #a994ff;outline-offset:3px}
+.app-shell button:disabled{opacity:.48;cursor:not-allowed}
+.app-shell input,.app-shell textarea,.app-shell select{min-height:44px}
+.app-shell .session-row{border:1px solid #ffffff16;border-radius:16px;padding:16px 18px;background:#ffffff06}
+.app-shell footer{padding-top:36px}
+@media(max-width:600px){
+  .app-shell .topbar{height:68px}
+  .app-shell .hero{padding-top:42px}
+  .app-shell .lab-label{letter-spacing:.06em;padding:7px 9px}
+  .app-shell .hero h1{font-size:clamp(40px,12vw,58px)}
+}
