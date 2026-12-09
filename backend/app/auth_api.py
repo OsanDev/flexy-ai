@@ -129,13 +129,23 @@ def current_user(request: Request):
         raise HTTPException(401, "Authentication required.")
     return user
 
-def _issue(response: Response, token: str):
+def _cookie_policy() -> tuple[bool, str]:
     secure = os.getenv("FLEXY_COOKIE_SECURE", "true").lower() == "true"
+    same_site = os.getenv("FLEXY_COOKIE_SAMESITE", "lax").strip().lower()
+    if same_site not in {"lax", "strict", "none"}:
+        raise RuntimeError("FLEXY_COOKIE_SAMESITE must be lax, strict, or none.")
+    if same_site == "none" and not secure:
+        raise RuntimeError("FLEXY_COOKIE_SAMESITE=none requires FLEXY_COOKIE_SECURE=true.")
+    return secure, same_site
+
+
+def _issue(response: Response, token: str):
+    secure, same_site = _cookie_policy()
     csrf = secrets.token_urlsafe(32)
     response.set_cookie(COOKIE, token, max_age=7*86400, httponly=True,
-                        secure=secure, samesite="lax", path="/")
+                        secure=secure, samesite=same_site, path="/")
     response.set_cookie(CSRF, csrf, max_age=7*86400, httponly=False,
-                        secure=secure, samesite="lax", path="/")
+                        secure=secure, samesite=same_site, path="/")
 
 @router.post("/register", status_code=201)
 def register(payload: Credentials, request: Request, response: Response):
