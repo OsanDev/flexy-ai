@@ -1,6 +1,8 @@
 from fastapi.testclient import TestClient
+import pytest
 
 from app import storage
+from app.auth_api import _cookie_policy
 from app.main import app
 
 
@@ -12,6 +14,7 @@ def _client(tmp_path, monkeypatch):
     monkeypatch.setattr(storage, "RENDER_DIR", data_dir / "renders")
     storage.init_db()
     monkeypatch.setenv("FLEXY_COOKIE_SECURE", "false")
+    monkeypatch.delenv("FLEXY_COOKIE_SAMESITE", raising=False)
     return TestClient(app, base_url="http://testserver")
 
 
@@ -30,6 +33,7 @@ def test_register_creates_account_and_authenticated_session(tmp_path, monkeypatc
     assert response.json()["email"] == "editor@example.com"
     assert client.cookies.get("flexy_session")
     assert client.cookies.get("flexy_csrf")
+    assert "samesite=lax" in response.headers.get("set-cookie", "").lower()
 
     session = client.get("/api/auth/me")
     assert session.status_code == 200
@@ -91,3 +95,22 @@ def test_logout_requires_csrf_and_revokes_session(tmp_path, monkeypatch):
     assert logged_out.status_code == 200
     assert logged_out.json()["logged_out"] is True
     assert client.get("/api/auth/me").status_code == 401
+
+
+def test_mobile_cross_site_cookie_policy_requires_secure_and_sets_none(monkeypatch):
+    monkeypatch.setenv("FLEXY_COOKIE_SECURE", "true")
+    monkeypatch.setenv("FLEXY_COOKIE_SAMESITE", "none")
+    assert _cookie_policy() == (True, "none")
+
+
+def test_mobile_cross_site_cookie_policy_rejects_insecure_none(monkeypatch):
+    monkeypatch.setenv("FLEXY_COOKIE_SECURE", "false")
+    monkeypatch.setenv("FLEXY_COOKIE_SAMESITE", "none")
+    with pytest.raises(RuntimeError, match="requires FLEXY_COOKIE_SECURE=true"):
+        _cookie_policy()
+
+
+def test_cookie_policy_rejects_unknown_samesite_value(monkeypatch):
+    monkeypatch.setenv("FLEXY_COOKIE_SAMESITE", "cross-site")
+    with pytest.raises(RuntimeError, match="must be lax, strict, or none"):
+        _cookie_policy()
