@@ -15,12 +15,6 @@ const DEFAULT_GRAPH = {
   export_preset: "1080p",
 };
 
-function cookieValue(name: string): string | null {
-  const prefix = `${name}=`;
-  const item = document.cookie.split("; ").find((part) => part.startsWith(prefix));
-  return item ? decodeURIComponent(item.slice(prefix.length)) : null;
-}
-
 // Persist a recovery copy immediately when the editor emits a document change.
 // The debounced cloud autosave remains authoritative, but this closes the small
 // window between a React render/effect and a user closing or refreshing the tab.
