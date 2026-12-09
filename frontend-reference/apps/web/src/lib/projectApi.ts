@@ -1,14 +1,11 @@
 const API = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
-let cachedCsrfToken: string | null = null;
 async function csrf(): Promise<string> {
-  if (cachedCsrfToken) return cachedCsrfToken;
   const response = await fetch(`${API}/api/auth/csrf`, { credentials: "include" });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok || typeof payload?.csrf_token !== "string" || !payload.csrf_token) {
     throw new Error(typeof payload?.detail === "string" ? payload.detail : "Could not obtain the session security token. Please sign in again.");
   }
-  cachedCsrfToken = payload.csrf_token;
-  return cachedCsrfToken;
+  return payload.csrf_token;
 }
 async function request<T>(path: string, init: RequestInit = {}, protect = false): Promise<T> {
   const headers = new Headers(init.headers);
