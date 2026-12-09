@@ -149,9 +149,30 @@ jobs:
           print("Android backup protection and HTTPS WebView scheme verified")
           PY
 
+      - name: Cache Gradle dependencies
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: false
+
       - name: Assemble debug APK
         working-directory: frontend-reference/apps/web/android
-        run: ./gradlew --no-daemon assembleDebug
+        run: |
+          set -euo pipefail
+          # Maven Central can temporarily rate-limit hosted CI runners (HTTP 429).
+          # Retry the dependency-resolution/build step before treating it as a code failure.
+          for attempt in 1 2 3; do
+            echo "Gradle assemble attempt ${attempt}/3"
+            if ./gradlew --no-daemon --stacktrace assembleDebug; then
+              exit 0
+            fi
+            if [[ "${attempt}" -lt 3 ]]; then
+              delay=$((attempt * 30))
+              echo "Gradle build failed; retrying after ${delay}s"
+              sleep "${delay}"
+            fi
+          done
+          echo "Gradle assemble failed after 3 attempts"
+          exit 1
 
       - name: Install and launch on Android emulator
         run: |
