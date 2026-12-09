@@ -150,7 +150,7 @@ export function AssetLibrary({ projectId, onAssetsChange }: Props) {
         <input type="file" accept="video/*,audio/*,image/*" multiple disabled={busy} onChange={(event) => void upload(event)} />
       </label>
     </div>
-    <p className="hint">Import video, audio and image files into this project. Development limit: 1 GB per file.</p>
+    <p className="hint">Import video, audio and image files into this project. Files can be up to 1 GB each.</p>
     {message && <p role="status" className="asset-progress">{message}</p>}
     {busy && <div className="asset-upload-actions"><progress max={uploadProgress.total || 1} value={uploadProgress.completed} aria-label="Files uploaded" /><button className="secondary" type="button" onClick={cancelUpload}>Cancel upload</button></div>}
     {!busy && retryFiles.length > 0 && <button className="secondary" type="button" onClick={() => void runUpload(retryFiles)}>Retry {retryFiles.length} failed file{retryFiles.length === 1 ? "" : "s"}</button>}
