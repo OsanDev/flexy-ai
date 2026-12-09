@@ -93,8 +93,12 @@ jobs:
           const config = {
             appId: "com.flexyai.editor",
             appName: "FLEXY AI",
-            webDir: "dist"
+            webDir: "dist",
+            server: { androidScheme: "https" }
           };
+          if (config.server.androidScheme !== "https") {
+            throw new Error("Android WebView scheme must remain HTTPS.");
+          }
           writeFileSync("capacitor.config.json", JSON.stringify(config, null, 2) + "\n");
           NODE
           npx cap add android
@@ -139,7 +143,10 @@ jobs:
           assert application is not None, "application element is required"
           android_ns = "{http://schemas.android.com/apk/res/android}"
           assert application.get(android_ns + "allowBackup") == "false", "allowBackup must be false"
-          print("Android app backup protection verified")
+          import json
+          config = json.loads(Path("capacitor.config.json").read_text())
+          assert config.get("server", {}).get("androidScheme") == "https", "Android scheme must be HTTPS"
+          print("Android backup protection and HTTPS WebView scheme verified")
           PY
 
       - name: Assemble debug APK
