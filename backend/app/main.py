@@ -40,7 +40,7 @@ def configured_cors_origins(raw: str | None = None) -> list[str]:
     """Return explicitly configured browser origins, with safe local defaults."""
     value = os.getenv("FLEXY_CORS_ORIGINS", "") if raw is None else raw
     origins = [origin.strip().rstrip("/") for origin in value.split(",") if origin.strip()]
-    return list(dict.fromkeys((origins or ["http://localhost:5173", "http://127.0.0.1:5173"]) + ["https://localhost"]))
+    return origins or ["http://localhost:5173", "http://127.0.0.1:5173"]
 
 
 @asynccontextmanager
@@ -121,7 +121,7 @@ async def fail_closed_unintegrated_routes(request, call_next):
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=configured_cors_origins(),
+    allow_origins=list(dict.fromkeys(configured_cors_origins() + ["https://localhost"])),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
