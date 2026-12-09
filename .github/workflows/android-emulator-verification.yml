@@ -56,8 +56,29 @@ jobs:
         working-directory: frontend-reference/apps/web
         run: npm install --no-audit --no-fund
 
+      - name: Validate production API origin for Android
+        working-directory: frontend-reference/apps/web
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
+        run: |
+          node --input-type=module <<'NODE'
+          const raw = process.env.VITE_API_BASE_URL?.trim();
+          if (!raw) {
+            throw new Error("Missing GitHub Actions repository variable VITE_API_BASE_URL. Set it to the verified public HTTPS FastAPI origin before building Android.");
+          }
+          let api;
+          try { api = new URL(raw); }
+          catch { throw new Error("VITE_API_BASE_URL must be a valid absolute HTTPS URL."); }
+          if (api.protocol !== "https:" || !api.hostname || api.username || api.password || api.search || api.hash || (api.pathname !== "/" && api.pathname !== "")) {
+            throw new Error("VITE_API_BASE_URL must be an HTTPS origin only, without credentials, path, query, or fragment.");
+          }
+          console.log("Android API origin validated:", api.origin);
+          NODE
+
       - name: Typecheck and build web assets
         working-directory: frontend-reference/apps/web
+        env:
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL }}
         run: npm run build
 
       - name: Install Capacitor toolchain
