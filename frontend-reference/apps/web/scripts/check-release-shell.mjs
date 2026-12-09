@@ -3,7 +3,7 @@ import { join, relative } from "node:path";
 
 const root = new URL("../dist/", import.meta.url);
 const forbidden = [
-  ["DEVELOPMENT HARNESS", /DEVELOPMENT\\s+HARNESS/i],
+  ["DEVELOPMENT HARNESS", /DEVELOPMENT\s+HARNESS/i],
   ["NOT A PRODUCTION EDITOR", /NOT A PRODUCTION EDITOR/i],
   ["VIDEO WORKFLOW TEST ENVIRONMENT", /VIDEO WORKFLOW TEST ENVIRONMENT/i],
   ["browser integration lab", /browser integration lab/i],
@@ -15,7 +15,7 @@ async function walk(directory) {
   for (const entry of entries) {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) files.push(...await walk(path));
-    else if (/\\.(html|js|css|json|webmanifest)$/i.test(entry.name)) files.push(path);
+    else if (/\.(html|js|css|json|webmanifest)$/i.test(entry.name)) files.push(path);
   }
   return files;
 }
