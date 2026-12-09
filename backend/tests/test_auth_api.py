@@ -134,3 +134,18 @@ def test_cookie_policy_rejects_unknown_samesite_value(monkeypatch):
     monkeypatch.setenv("FLEXY_COOKIE_SAMESITE", "cross-site")
     with pytest.raises(RuntimeError, match="must be lax, strict, or none"):
         _cookie_policy()
+
+
+def test_android_webview_origin_can_register_and_fetch_csrf(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    mobile_origin = {"origin": "https://localhost"}
+    credentials = {"email": "android@example.com", "password": "a-long-secure-password"}
+
+    registered = client.post("/api/auth/register", json=credentials, headers=mobile_origin)
+    assert registered.status_code == 201
+    assert registered.headers.get("access-control-allow-origin") == "https://localhost"
+    assert registered.headers.get("access-control-allow-credentials") == "true"
+
+    csrf = client.get("/api/auth/csrf", headers=mobile_origin)
+    assert csrf.status_code == 200
+    assert csrf.json()["csrf_token"] == client.cookies["flexy_csrf"]
