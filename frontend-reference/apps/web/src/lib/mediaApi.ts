@@ -1,12 +1,18 @@
 const API = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
-function csrf() {
-  const item = document.cookie.split("; ").find((part) => part.startsWith("flexy_csrf="));
-  if (!item) throw new Error("Session security token is missing. Sign in again.");
-  return decodeURIComponent(item.slice("flexy_csrf=".length));
+let cachedCsrfToken: string | null = null;
+async function csrf(): Promise<string> {
+  if (cachedCsrfToken) return cachedCsrfToken;
+  const response = await fetch(`${API}/api/auth/csrf`, { credentials: "include" });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || typeof payload?.csrf_token !== "string" || !payload.csrf_token) {
+    throw new Error(typeof payload?.detail === "string" ? payload.detail : "Could not obtain the session security token. Please sign in again.");
+  }
+  cachedCsrfToken = payload.csrf_token;
+  return cachedCsrfToken;
 }
 async function json<T>(path: string, init: RequestInit = {}, protect = false): Promise<T> {
   const headers = new Headers(init.headers);
-  if (protect) headers.set("X-CSRF-Token", csrf());
+  if (protect) headers.set("X-CSRF-Token", await csrf());
   const response = await fetch(`${API}${path}`, { ...init, headers, credentials: "include" });
   if (!response.ok) {
     let message = `Media request failed (${response.status}).`;
@@ -106,7 +112,7 @@ export const mediaApi = {
     const response = await fetch(`${API}/api/subtitles/export`, {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf() },
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": await csrf() },
       body: JSON.stringify({ segments, format }),
     });
     if (!response.ok) {
