@@ -64,7 +64,7 @@ jobs:
           node --input-type=module <<'NODE'
           const raw = process.env.VITE_API_BASE_URL?.trim();
           if (!raw) {
-            throw new Error("Missing GitHub Actions repository variable VITE_API_BASE_URL. Set it to the verified public HTTPS FastAPI origin before building Android.");
+            throw new Error("No Android API origin is configured. Set the GitHub Actions repository variable VITE_API_BASE_URL or restore the documented production HTTPS fallback.");
           }
           let api;
           try { api = new URL(raw); }
