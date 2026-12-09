@@ -123,8 +123,10 @@ export default function App() {
   const signOut = async () => {
     setError("");
     try {
-      const csrf = cookieValue("flexy_csrf");
-      if (!csrf) throw new Error("Session security token is missing. Refresh and sign in again.");
+      const csrfResponse = await fetch(`${API_BASE}/api/auth/csrf`, { credentials: "include" });
+      const csrfPayload = await csrfResponse.json().catch(() => ({}));
+      const csrf = typeof csrfPayload?.csrf_token === "string" ? csrfPayload.csrf_token : "";
+      if (!csrfResponse.ok || !csrf) throw new Error("Could not obtain the session security token. Please sign in again.");
       const response = await fetch(`${API_BASE}/api/auth/logout`, {
         method: "POST",
         credentials: "include",
