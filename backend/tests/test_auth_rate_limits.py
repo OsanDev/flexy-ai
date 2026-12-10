@@ -1,6 +1,8 @@
+from starlette.requests import Request
 from fastapi.testclient import TestClient
 
 from app import storage
+from app.auth_api import _trusted_client_ip
 from app.main import app
 
 
@@ -33,6 +35,48 @@ def _login(client, email, password):
         json={"email": email, "password": password},
         headers={"origin": ORIGIN},
     )
+
+
+def _request(headers=None, client_host="127.0.0.1"):
+    return Request({
+        "type": "http",
+        "http_version": "1.1",
+        "method": "GET",
+        "scheme": "https",
+        "path": "/",
+        "raw_path": b"/",
+        "query_string": b"",
+        "headers": [(k.lower().encode(), v.encode()) for k, v in (headers or {}).items()],
+        "server": ("testserver", 443),
+        "client": (client_host, 12345),
+    })
+
+
+def test_trusted_proxy_relay_uses_client_ip_only_with_shared_secret(monkeypatch):
+    monkeypatch.setenv("FLEXY_TRUSTED_PROXY_SECRET", "test-relay-secret")
+    request = _request({
+        "x-flexy-client-ip": "203.0.113.42",
+        "x-flexy-proxy-secret": "test-relay-secret",
+    })
+    assert _trusted_client_ip(request) == "203.0.113.42"
+
+
+def test_trusted_proxy_relay_rejects_missing_or_wrong_secret(monkeypatch):
+    monkeypatch.setenv("FLEXY_TRUSTED_PROXY_SECRET", "test-relay-secret")
+    request = _request({
+        "x-flexy-client-ip": "203.0.113.42",
+        "x-flexy-proxy-secret": "wrong-secret",
+    }, client_host="10.0.0.7")
+    assert _trusted_client_ip(request) == "10.0.0.7"
+
+
+def test_trusted_proxy_relay_rejects_invalid_client_ip(monkeypatch):
+    monkeypatch.setenv("FLEXY_TRUSTED_PROXY_SECRET", "test-relay-secret")
+    request = _request({
+        "x-flexy-client-ip": "not-an-ip",
+        "x-flexy-proxy-secret": "test-relay-secret",
+    }, client_host="10.0.0.7")
+    assert _trusted_client_ip(request) == "10.0.0.7"
 
 
 def test_login_throttles_repeated_invalid_credentials(tmp_path, monkeypatch):
