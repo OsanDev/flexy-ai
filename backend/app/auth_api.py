@@ -1,5 +1,5 @@
 from __future__ import annotations
-import hashlib, hmac, os, secrets, time
+import hashlib, hmac, ipaddress, os, secrets, time
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from . import storage
@@ -17,9 +17,28 @@ REGISTER_WINDOW_SECONDS = 60 * 60
 REGISTER_MAX_ATTEMPTS_PER_IP = 10
 
 
-def _client_ip(request: Request) -> str:
-    # Use the ASGI peer address, not client-controlled forwarded headers.
+def _trusted_client_ip(request: Request) -> str:
+    """Accept a client IP relayed by our frontend proxy only with its shared secret.
+
+    The public edge supplies X-Real-IP to the frontend proxy. The proxy forwards
+    that value in X-Flexy-Client-IP over HTTPS and attaches the shared secret.
+    Never trust the custom IP header by itself. If relay authentication or IP
+    validation fails, fall back to the ASGI peer address.
+    """
+    secret = os.getenv("FLEXY_TRUSTED_PROXY_SECRET", "").strip()
+    supplied_secret = request.headers.get("x-flexy-proxy-secret", "")
+    candidate_ip = request.headers.get("x-flexy-client-ip", "").strip()
+    if secret and supplied_secret and candidate_ip:
+        if hmac.compare_digest(supplied_secret, secret):
+            try:
+                return str(ipaddress.ip_address(candidate_ip))
+            except ValueError:
+                pass
     return request.client.host if request.client else "unknown"
+
+
+def _client_ip(request: Request) -> str:
+    return _trusted_client_ip(request)
 
 
 def _rate_limit_key(scope: str, value: str) -> str:
@@ -86,7 +105,7 @@ class Credentials(BaseModel):
 
 def _origins():
     raw = os.getenv("FLEXY_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
-    return {v.strip().rstrip("/") for v in raw.split(",") if v.strip()}
+    return {v.strip().rstrip("/") for v in raw.split(",") if v.strip()} | {"https://localhost"}
 
 def _origin_check(request: Request):
     origin = request.headers.get("origin", "").rstrip("/")
@@ -110,13 +129,44 @@ def current_user(request: Request):
         raise HTTPException(401, "Authentication required.")
     return user
 
-def _issue(response: Response, token: str):
+def _cookie_policy() -> tuple[bool, str]:
     secure = os.getenv("FLEXY_COOKIE_SECURE", "true").lower() == "true"
+    configured_same_site = os.getenv("FLEXY_COOKIE_SAMESITE", "").strip().lower()
+    # Secure deployments use cross-site cookies by default because the web app,
+    # Android WebView, and API are served from different origins. Local HTTP
+    # development remains Lax unless explicitly configured otherwise.
+    same_site = configured_same_site or ("none" if secure else "lax")
+    if same_site not in {"lax", "strict", "none"}:
+        raise RuntimeError("FLEXY_COOKIE_SAMESITE must be lax, strict, or none.")
+    if same_site == "none" and not secure:
+        raise RuntimeError("FLEXY_COOKIE_SAMESITE=none requires FLEXY_COOKIE_SECURE=true.")
+    return secure, same_site
+
+
+def _issue(response: Response, token: str):
+    secure, same_site = _cookie_policy()
     csrf = secrets.token_urlsafe(32)
     response.set_cookie(COOKIE, token, max_age=7*86400, httponly=True,
-                        secure=secure, samesite="lax", path="/")
+                        secure=secure, samesite=same_site, path="/")
     response.set_cookie(CSRF, csrf, max_age=7*86400, httponly=False,
-                        secure=secure, samesite="lax", path="/")
+                        secure=secure, samesite=same_site, path="/")
+
+@router.get("/csrf")
+def csrf_token(request: Request, response: Response):
+    """Return a CSRF token to the credentialed, exact-origin frontend.
+
+    The CSRF cookie belongs to the API host and cannot be read with
+    document.cookie by a frontend hosted on another domain. This endpoint
+    provides the matching token over the already origin-checked CORS channel.
+    """
+    _origin_check(request)
+    token = request.cookies.get(CSRF, "")
+    if not token:
+        secure, same_site = _cookie_policy()
+        token = secrets.token_urlsafe(32)
+        response.set_cookie(CSRF, token, max_age=7*86400, httponly=False,
+                            secure=secure, samesite=same_site, path="/")
+    return {"csrf_token": token}
 
 @router.post("/register", status_code=201)
 def register(payload: Credentials, request: Request, response: Response):
