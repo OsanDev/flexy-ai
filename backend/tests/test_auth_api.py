@@ -91,3 +91,28 @@ def test_logout_requires_csrf_and_revokes_session(tmp_path, monkeypatch):
     assert logged_out.status_code == 200
     assert logged_out.json()["logged_out"] is True
     assert client.get("/api/auth/me").status_code == 401
+
+
+
+def test_csrf_endpoint_issues_and_reuses_token_for_android_origin(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    android_origin = {"origin": "https://localhost"}
+
+    first = client.get("/api/auth/csrf", headers=android_origin)
+    assert first.status_code == 200
+    token = first.json()["csrf_token"]
+    assert token
+    assert client.cookies.get("flexy_csrf") == token
+
+    second = client.get("/api/auth/csrf", headers=android_origin)
+    assert second.status_code == 200
+    assert second.json()["csrf_token"] == token
+
+
+def test_csrf_endpoint_rejects_untrusted_origin(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    response = client.get(
+        "/api/auth/csrf",
+        headers={"origin": "https://untrusted.example"},
+    )
+    assert response.status_code == 403
