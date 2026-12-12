@@ -3,7 +3,7 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 function csrfToken(): string | null { const item=document.cookie.split("; ").find((part)=>part.startsWith("flexy_csrf=")); return item ? decodeURIComponent(item.slice("flexy_csrf=".length)) : null; }
 async function post(path:string, body:Record<string,string>, authenticated=false) {
  const headers:Record<string,string>={"Content-Type":"application/json"};
- if(authenticated){const csrf=csrfToken(); if(!csrf) throw new Error("Security token missing. Refresh and sign in again."); headers["X-CSRF-Token"]=csrf;}
+ if(authenticated){let csrf=csrfToken(); if(!csrf){const csrfResponse=await fetch(API_BASE+"/api/auth/csrf",{credentials:"include"}); const csrfPayload=await csrfResponse.json().catch(()=>({})) as {csrf_token?:string}; if(!csrfResponse.ok||!csrfPayload.csrf_token) throw new Error("Could not obtain a session security token."); csrf=csrfPayload.csrf_token;} headers["X-CSRF-Token"]=csrf;}
  const response=await fetch(API_BASE+"/api/auth/"+path,{method:"POST",credentials:"include",headers,body:JSON.stringify(body)});
  const payload=await response.json().catch(()=>({})) as {message?:string;detail?:string};
  if(!response.ok) throw new Error(payload.detail||payload.message||("Request failed ("+response.status+").")); return payload;
