@@ -123,7 +123,9 @@ def test_password_reset_rejects_expired_token(tmp_path, monkeypatch):
     with _client(tmp_path, monkeypatch) as client:
         assert _register(client).status_code == 201
         assert client.post("/api/auth/password-reset/request",
-                           json={"email": EMAIL}, headers=ORIGIN).status_code == 200
+                           json={"email": EMAIL}, headers={
+                               **ORIGIN, "x-csrf-token": client.cookies["flexy_csrf"]
+                           }).status_code == 200
         token = _token_from_email(sent[0], "reset_password")
         with storage.connect() as db:
             db.execute("UPDATE auth_action_tokens SET expires_at=0 WHERE purpose='reset_password'")
