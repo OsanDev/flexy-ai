@@ -79,6 +79,7 @@ async def fail_closed_unintegrated_routes(request, call_next):
     # their own origin validation and do not have an authenticated session yet.
     if (path.startswith("/api/") and method not in {"GET", "HEAD", "OPTIONS"}
             and path not in {"/api/auth/login", "/api/auth/register"}
+            and request.headers.get("origin")
             and request.cookies.get("flexy_session")):
         try:
             _csrf_check(request)
