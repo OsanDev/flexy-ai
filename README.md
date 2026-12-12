@@ -233,7 +233,7 @@ This is a local development example. For persistent data, mount a durable volume
 
 ## Current limitations and release gates
 
-The current integration candidate has passed the GitHub Actions verification suite on commit `86b2abe5144ff6939e7fc11a12d4c1c7867e1a9f`: backend tests and real FFmpeg MP4 export, frontend TypeScript/timeline checks and Vite production build, mocked and live Playwright browser workflows, and Docker Compose/reverse-proxy integration. The Android emulator workflow also assembled the debug APK, installed it, and launched the app.
+The current integration candidate (`a9f21a6120b99bd58e2e70f846a3cf564188dd21`) has passed full GitHub Actions verification: backend tests and real FFmpeg MP4 export, frontend TypeScript/timeline checks and Vite production build, mocked and live Playwright browser workflows, Docker Compose/reverse-proxy integration, and Android emulator APK assembly, installation, and launch. See [full CI run](https://github.com/OsanDev/flexy-ai/actions/runs/48957198874) and [Android emulator run](https://github.com/OsanDev/flexy-ai/actions/runs/48957198889). The current debug artifact is [flexy-ai-android-debug, artifact 16609412798](https://github.com/OsanDev/flexy-ai/actions/runs/48957198889/artifacts/16609412798), expiring 2026-12-26. These checks verify a development candidate, not a public-production release.
 
 These results establish a verified development candidate, not a public release. The following gates remain:
 
