@@ -348,7 +348,7 @@ export default function App() {
     <main className="lab-shell">
       {/* Historical contract: PROJECT DASHBOARD / v4.2.37 was the first dashboard milestone. */}
       <nav className="topbar">
-        <a className="brand" href="#"><span className="brand-mark">F</span> FLEXY <b>AI</b></a>
+        <a className="brand" href="#" aria-label="FLEXY AI home"><img className="brand-logo" src="/icons/flexy-icon-192.svg" alt="" aria-hidden="true" /><span>FLEXY <b>AI</b></span></a>
         <span className="lab-label">VIDEO EDITOR / v4.6.0</span>
       </nav>
 
