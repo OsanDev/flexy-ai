@@ -65,11 +65,12 @@ def _send_email(recipient: str, subject: str, body: str) -> None:
                 smtp.login(username, password)
             smtp.send_message(message)
         return
+    if os.getenv("FLEXY_SMTP_STARTTLS", "true").lower() != "true":
+        raise RuntimeError("SMTP must use STARTTLS or implicit TLS.")
     with smtplib.SMTP(host, port, timeout=timeout) as smtp:
         smtp.ehlo()
-        if os.getenv("FLEXY_SMTP_STARTTLS", "true").lower() == "true":
-            smtp.starttls(context=context)
-            smtp.ehlo()
+        smtp.starttls(context=context)
+        smtp.ehlo()
         if username:
             smtp.login(username, password)
         smtp.send_message(message)
