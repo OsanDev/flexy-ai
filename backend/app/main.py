@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 
 from . import storage
 from .auth_api import router as auth_router, current_user, _csrf_check
+from .auth_recovery import router as auth_recovery_router
 from .ai_director import build_edit_plan
 from .rendering import RenderCancelledError, RenderValidationError, render_mp4, validate_render_graph
 from .media_probe import MediaProbeError, MediaProbeUnavailable, probe_media
@@ -66,6 +67,7 @@ def _proxy_lock(media_id: str) -> Lock:
     with _proxy_locks_guard:
         return _proxy_locks.setdefault(media_id, Lock())
 app.include_router(auth_router)
+app.include_router(auth_recovery_router)
 
 @app.middleware("http")
 async def fail_closed_unintegrated_routes(request, call_next):
