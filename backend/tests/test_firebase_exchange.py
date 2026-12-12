@@ -57,7 +57,10 @@ def test_firebase_exchange_reuses_existing_identity(tmp_path, monkeypatch):
     )
     second = client.post(
         "/api/auth/firebase/exchange", json={"id_token": "token"},
-        headers={"origin": "http://localhost:5173"},
+        headers={
+            "origin": "http://localhost:5173",
+            "x-csrf-token": client.cookies.get("flexy_csrf", ""),
+        },
     )
     assert first.status_code == second.status_code == 200
     assert first.json()["id"] == second.json()["id"]
