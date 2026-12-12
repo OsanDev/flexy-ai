@@ -138,8 +138,8 @@ def request_email_verification(request: Request, user=Depends(current_user)):
         token = _issue_action_token(db, user.id, "verify_email")
         link = f"{_public_frontend_url()}/?verify_email={token}"
         _send_email(row["email"], "Verify your FLEXY AI email", f"Verify your email address using this link:\n\n{link}\n\nThis link expires in 24 hours. If you did not request it, you can ignore this message.")
-    except RuntimeError as exc:
-        raise HTTPException(503, "Email delivery is not configured.") from exc
+    except (RuntimeError, OSError, smtplib.SMTPException) as exc:
+        raise HTTPException(503, "Email delivery is temporarily unavailable.") from exc
     finally:
         db.close()
     return {"message": "Verification email sent if delivery is available."}
