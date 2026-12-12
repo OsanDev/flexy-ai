@@ -576,3 +576,10 @@ input:focus,textarea:focus{border-color:var(--flexy-aqua);box-shadow:0 0 0 3px v
 .dialogue-pause-trim-actions { display:grid; gap:8px; padding:10px; border:1px solid var(--border,#394150); border-radius:9px; }
 .dialogue-pause-trim-actions p { margin:0; font-size:12px; opacity:.78; }
 .dialogue-pause-trim-actions button { justify-self:start; min-height:40px; padding:0 14px; }
+
+
+/* Official FLEXY AI asterisk mark: compact dark tile and silver symbol. */
+.brand{gap:11px}
+.brand-logo{display:block;width:42px;height:42px;flex:0 0 42px;border-radius:13px;box-shadow:0 5px 16px #0004}
+.brand>span{display:inline-flex;align-items:baseline;gap:5px}
+@media(max-width:560px){.brand-logo{width:38px;height:38px;flex-basis:38px}}
