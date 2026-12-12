@@ -656,3 +656,15 @@ footer{padding:32px 0;color:#696970;letter-spacing:.1em}
  .project-grid{grid-template-columns:1fr}
  .auth-panel{padding:22px}
 }
+
+/* Compact, truthful FLEXY AI activity feed */
+.flexy-activity-feed{margin:14px 0;padding:15px 16px;border:1px solid #ffffff17;border-radius:14px;background:#101013;color:#f3f3f5}
+.flexy-activity-feed.compact{margin:10px 0;padding:12px 14px}
+.flexy-activity-brand{display:flex;align-items:center;gap:8px;font-size:11px;letter-spacing:.01em}
+.flexy-activity-brand img{width:24px;height:24px;flex:0 0 24px;border-radius:7px}
+.flexy-activity-feed h4{margin:12px 0 4px;font-size:16px;letter-spacing:-.025em}
+.flexy-activity-feed>p{margin:0 0 10px;color:#a5a5ad;font-size:11px}
+.flexy-activity-item{display:flex;align-items:center;gap:9px;color:#b9b9c1;font-size:11px;line-height:1.5}
+.flexy-activity-pulse{width:7px;height:7px;flex:0 0 7px;border-radius:50%;background:#c5c5cb;box-shadow:0 0 0 4px #c5c5cb18;animation:flexy-pulse 1.4s ease-in-out infinite}
+@keyframes flexy-pulse{50%{opacity:.45;box-shadow:0 0 0 7px #c5c5cb08}}
+@media(prefers-reduced-motion:reduce){.flexy-activity-pulse{animation:none}}
