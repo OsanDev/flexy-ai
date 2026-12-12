@@ -77,6 +77,7 @@ async function authRequest(path: string, email: string, password: string) {
 }
 
 export default function App() {
+  const [theme, setTheme] = useState<"dark" | "light">(() => { try { return localStorage.getItem("flexy-theme") === "light" ? "light" : "dark"; } catch { return "dark"; } });
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [signedIn, setSignedIn] = useState(false);
@@ -345,11 +346,12 @@ export default function App() {
   // The TimelineComposer receives assets and onGraphChange from the shared workspace.
   // <TimelineComposer assets={assets} onGraphChange={handleTimelineGraphChange} />
   return (
-    <main className="lab-shell">
+    <main className="lab-shell" data-theme={theme}>
       {/* Historical contract: PROJECT DASHBOARD / v4.2.37 was the first dashboard milestone. */}
       <nav className="topbar">
         <a className="brand" href="#" aria-label="FLEXY AI home"><img className="brand-logo" src="/icons/flexy-icon-192.svg" alt="" aria-hidden="true" /><span>FLEXY <b>AI</b></span></a>
         <span className="lab-label">AI VIDEO EDITOR</span>
+        <button className="theme-toggle" type="button" onClick={() => setTheme((current) => { const next = current === "dark" ? "light" : "dark"; try { localStorage.setItem("flexy-theme", next); } catch { /* Theme still changes for this session. */ } return next; })} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`} title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>{theme === "dark" ? "Light mode" : "Dark mode"}</button>
       </nav>
 
       {!signedIn && <section className="hero">
