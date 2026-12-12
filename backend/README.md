@@ -1,6 +1,6 @@
 # FLEXY AI Backend
 
-FastAPI backend for the FLEXY AI video editor. The current source package is **v4.3.5 (development)**.
+FastAPI backend for the FLEXY AI video editor. The current source package is **v4.6.0 (integrated development release candidate)**.
 
 ## Requirements
 
@@ -45,6 +45,7 @@ curl http://127.0.0.1:8000/api/health
 |---|---|
 | `FLEXY_CORS_ORIGINS` | Comma-separated list of trusted frontend origins. Defaults to local Vite origins. |
 | `FLEXY_COOKIE_SECURE` | Secure attribute for session/CSRF cookies. Keep `true` behind HTTPS; `false` is for local HTTP development only. |
+| `FLEXY_TRUSTED_PROXY_SECRET` | Shared secret used by the frontend Nginx proxy and backend to authenticate the relayed client IP. Set the same strong random value on both services; leave unset for local development. |
 | `FLEXY_AI_API_KEY` | Optional server-side key for compatible AI provider calls. |
 | `FLEXY_AI_BASE_URL` | Optional OpenAI-compatible API base URL. |
 | `FLEXY_AI_MODEL` | Fast AI Director model name (defaults to `gpt-4o-mini`). |
