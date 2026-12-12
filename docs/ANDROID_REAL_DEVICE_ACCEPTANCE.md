@@ -4,25 +4,31 @@ This checklist is the final functional gate before calling the Android app relea
 
 ## Build under test
 
-- Branch: `build/complete-project`
-- Source commit: `cf2a01fc38bb8c74d169689b4923160a3b523185`
-- Artifact: `flexy-ai-android-debug`
+- Branch: `integration/release-candidate`
+- Source commit: `86e887ac903590fc8ada90f4c8825e757165a191`
+- Workflow run: https://github.com/OsanDev/flexy-ai/actions/runs/48955881449
+- Artifact: `flexy-ai-android-debug` (artifact ID `16608034966`)
+- Artifact download: https://github.com/OsanDev/flexy-ai/actions/runs/48955881449/artifacts/16608034966
+- Artifact expiry: 2026-12-26
 - Package ID: `com.flexyai.editor`
 - Build type: debug APK (not a Play Store release)
 
 ## Test on a physical Android device
 
-1. Install the APK and launch FLEXY AI.
-2. Register a test account or sign in with an account created for testing.
-3. Confirm the session remains active after navigating between screens and reopening the app.
-4. Create a project and confirm it appears in the project list after restarting the app.
-5. Import a short video that you own or have permission to use.
-6. Confirm the imported media appears in the project and its duration/preview load.
-7. Make a simple timeline edit, such as trimming a clip or moving it.
-8. Save the project, leave the editor, reopen it, and confirm the edit remains.
-9. Export an MP4 using a modest resolution suitable for the device.
-10. Play the exported MP4 on the device and confirm picture, duration, and audio.
-11. Sign out and confirm protected project/media screens require authentication.
+1. Download the APK artifact from the workflow run above. GitHub may require you to sign in.
+2. Extract the downloaded artifact ZIP and locate `app-debug.apk`.
+3. Install the APK on the Android device. If Android blocks installation, use the device's normal permission flow for installing an app from the browser or file manager you used. Do not disable device security globally.
+4. Launch FLEXY AI.
+5. Register a test account or sign in with an account created for testing.
+6. Confirm the session remains active after navigating between screens and reopening the app.
+7. Create a project and confirm it appears in the project list after restarting the app.
+8. Import a short video that you own or have permission to use.
+9. Confirm the imported media appears in the project and its duration/preview load.
+10. Make a simple timeline edit, such as trimming a clip or moving it.
+11. Save the project, leave the editor, reopen it, and confirm the edit remains.
+12. Export an MP4 using a modest resolution suitable for the device.
+13. Play the exported MP4 on the device and confirm picture, duration, and audio.
+14. Sign out and confirm protected project/media screens require authentication.
 
 ## Record each result
 
