@@ -1,4 +1,6 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
+import { firebaseAuth, firebaseConfigured } from "./lib/firebase";
 import { ExportPanel } from "./components/ExportPanel";
 import { TimelineComposer } from "./components/TimelineComposer";
 import { AssetLibrary } from "./components/AssetLibrary";
@@ -14,6 +16,30 @@ const DEFAULT_GRAPH = {
   captions: [],
   export_preset: "1080p",
 };
+
+function describeApiError(payload: unknown, fallback: string): string {
+  if (!payload || typeof payload !== "object") return fallback;
+  const record = payload as Record<string, unknown>;
+  const detail = record.detail;
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+    const item = detail as Record<string, unknown>;
+    if (typeof item.message === "string" && item.message.trim()) return item.message;
+    if (typeof item.detail === "string" && item.detail.trim()) return item.detail;
+  }
+  if (typeof record.message === "string" && record.message.trim()) return record.message;
+  if (Array.isArray(detail)) {
+    const messages = detail.map((entry) => {
+      if (!entry || typeof entry !== "object") return "";
+      const issue = entry as Record<string, unknown>;
+      const location = Array.isArray(issue.loc) ? issue.loc.filter((part) => typeof part === "string" || typeof part === "number").join(" → ") : "";
+      const message = typeof issue.msg === "string" ? issue.msg : "";
+      return [location, message].filter(Boolean).join(": ");
+    }).filter(Boolean);
+    if (messages.length) return messages.join(" ");
+  }
+  return fallback;
+}
 
 function cookieValue(name: string): string | null {
   const prefix = `${name}=`;
@@ -48,11 +74,27 @@ async function authRequest(path: string, email: string, password: string) {
     body: JSON.stringify({ email, password }),
   });
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.detail ?? `Authentication failed (${response.status})`);
+  if (!response.ok) throw new Error(describeApiError(payload, `Authentication failed (${response.status})`));
   return payload;
 }
 
+async function firebaseExchange(idToken: string): Promise<{ id: string; email: string }> {
+  const response = await fetch(`${API_BASE}/api/auth/firebase/exchange`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id_token: idToken }),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(describeApiError(payload, `Google sign-in failed (${response.status})`));
+  if (!payload || typeof payload.id !== "string" || typeof payload.email !== "string") {
+    throw new Error("The sign-in service returned an invalid account response.");
+  }
+  return payload as { id: string; email: string };
+}
+
 export default function App() {
+  const [theme, setTheme] = useState<"dark" | "light">(() => { try { return localStorage.getItem("flexy-theme") === "light" ? "light" : "dark"; } catch { return "dark"; } });
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [signedIn, setSignedIn] = useState(false);
@@ -99,7 +141,7 @@ export default function App() {
       .then(async (response) => {
         if (response.status === 401) return null;
         const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload.detail ?? `Session check failed (${response.status}).`);
+        if (!response.ok) throw new Error(describeApiError(payload, `Session check failed (${response.status}).`));
         return payload as { id: string; email: string };
       })
       .then((session) => {
@@ -153,6 +195,25 @@ export default function App() {
       setSignedIn(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not authenticate.");
+    }
+  };
+
+  const signInWithGoogle = async () => {
+    setError("");
+    if (!firebaseAuth) {
+      setError("Google sign-in is not configured yet. Please use email and password.");
+      return;
+    }
+    try {
+      const credential = await signInWithPopup(firebaseAuth, new GoogleAuthProvider());
+      const idToken = await credential.user.getIdToken();
+      const result = await firebaseExchange(idToken);
+      setAccount(result.email);
+      setAccountId(result.id);
+      setSignedIn(true);
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "Could not sign in with Google.";
+      setError(message);
     }
   };
 
@@ -321,18 +382,19 @@ export default function App() {
   // The TimelineComposer receives assets and onGraphChange from the shared workspace.
   // <TimelineComposer assets={assets} onGraphChange={handleTimelineGraphChange} />
   return (
-    <main className="lab-shell">
+    <main className="lab-shell" data-theme={theme}>
       {/* Historical contract: PROJECT DASHBOARD / v4.2.37 was the first dashboard milestone. */}
       <nav className="topbar">
-        <a className="brand" href="#"><span className="brand-mark">F</span> FLEXY <b>AI</b></a>
-        <span className="lab-label">VIDEO EDITOR / v4.6.0</span>
+        <a className="brand" href="#" aria-label="FLEXY AI home"><img className="brand-logo" src="/icons/flexy-icon-192.svg" alt="" aria-hidden="true" /><span>FLEXY <b>AI</b></span></a>
+        <span className="lab-label">AI VIDEO EDITOR</span>
+        <button className="theme-toggle" type="button" onClick={() => setTheme((current) => { const next = current === "dark" ? "light" : "dark"; try { localStorage.setItem("flexy-theme", next); } catch { /* Theme still changes for this session. */ } return next; })} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`} title={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>{theme === "dark" ? "Light mode" : "Dark mode"}</button>
       </nav>
 
-      <section className="hero">
-        <p className="eyebrow">VIDEO WORKFLOW TEST ENVIRONMENT</p>
-        <h1>From timeline<br/><span>to final cut.</span></h1>
-        <p className="hero-copy">A browser integration lab for importing media, editing a timeline, previewing playback and testing protected exports.</p>
-      </section>
+      {!signedIn && <section className="hero">
+        <p className="eyebrow">YOUR CREATIVE WORKSPACE</p>
+        <h1>Make something<br/><span>worth watching.</span></h1>
+        <p className="hero-copy">Bring your footage together, shape your story and let FLEXY AI help with the finishing touches.</p>
+      </section>}
 
       {authChecking ? (
         <section className="panel auth-panel" role="status"><p className="eyebrow">SECURE SESSION</p><h2>Restoring your workspace…</h2><p className="hint">Checking your existing sign-in securely.</p></section>
@@ -352,11 +414,16 @@ export default function App() {
             <button className="primary" type="submit">Sign in <span>↗</span></button>
             <button className="secondary" type="button" onClick={(event) => void signIn(event as unknown as FormEvent, "register")}>Create account</button>
           </form>
+          {firebaseConfigured && <div className="auth-provider-divider"><span>OR</span></div>}
+          {firebaseConfigured && <button className="secondary google-sign-in" type="button" onClick={() => void signInWithGoogle()} disabled={!firebaseAuth}>
+            <span aria-hidden="true">G</span> Continue with Google
+          </button>}
           {error && <p className="error" role="alert">{error}</p>}
           <p className="hint">Use the backend API configured in <code>VITE_API_BASE_URL</code>. The API must allow this page's origin.</p>
         </section>
       ) : (
         <section className="workspace">
+          <div className="workspace-intro"><div><p className="eyebrow">YOUR CREATIVE SPACE</p><h1>Good to see you.</h1><p className="hint">Pick up where you left off, or start a fresh edit.</p></div><div className="workspace-account"><span className="account-avatar">{(account.trim()[0] || "F").toUpperCase()}</span><span>{account}</span></div></div>
           <div className="session-row">
             <div><p className="eyebrow">SIGNED IN AS</p><strong>{account}</strong></div>
             <button className="secondary" onClick={() => void signOut()}>Sign out</button>
@@ -414,7 +481,7 @@ export default function App() {
           )}
         </section>
       )}
-      <footer>FLEXY AI · DEVELOPMENT HARNESS · NOT A PRODUCTION EDITOR</footer>
+      <footer>FLEXY AI · CREATE WITHOUT THE COMPLEXITY</footer>
     </main>
   );
 }

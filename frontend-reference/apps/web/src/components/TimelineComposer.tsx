@@ -1034,6 +1034,7 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
           <input aria-label="Editing command" value={commandText} onChange={(event) => { setCommandText(event.target.value); setCommandPlan(null); setDirectorTimelinePreview(null); setDirectorTimelineError(""); }} placeholder="e.g. Make it cinematic, then set music volume to 40%" />
           <button className="primary" type="submit" disabled={!commandText.trim() || directorLoading}>{directorLoading ? "Thinking…" : "Create edit plan"}</button>
         </form>
+        {directorLoading && <section className="flexy-activity-feed" role="status" aria-live="polite"><div className="flexy-activity-brand"><img src="/icons/flexy-icon-192.svg" alt="" /><strong>FLEXY AI</strong></div><h4>Working on it...</h4><p>Preparing an edit plan for your request</p><div className="flexy-activity-item"><span className="flexy-activity-pulse" />Sending your instructions and project context to FLEXY AI</div></section>}
         <section className="scene-sequence-panel" aria-label="Music beat analysis">
           <div className="scene-sequence-heading">
             <div><p className="eyebrow">MUSIC INTELLIGENCE</p><strong>Beat analysis</strong></div>
@@ -1088,6 +1089,7 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
             <label>Minimum shot length (seconds)<input type="number" min="0.5" max="10" step="0.5" value={smartTimelineShotFloor} onChange={(event) => setSmartTimelineShotFloor(event.target.value)} /></label>
             <label>Maximum shot length (seconds)<input type="number" min="0.5" max="15" step="0.5" value={smartTimelineShotCap} onChange={(event) => setSmartTimelineShotCap(event.target.value)} /></label>
           </div>
+          {smartTimelineBusy && <section className="flexy-activity-feed compact" role="status" aria-live="polite"><div className="flexy-activity-brand"><img src="/icons/flexy-icon-192.svg" alt="" /><strong>FLEXY AI</strong></div><h4>Working on it...</h4><div className="flexy-activity-item"><span className="flexy-activity-pulse" />Reviewing imported video scenes for your first cut</div></section>}
           <small>Analyzes imported video scenes and available visual-interest evidence, then prepares a non-destructive first cut. Nothing changes until you apply it.</small>
           {transcription?.segments.length ? <small>{assets.filter((asset) => asset.mime_type.startsWith("video/")).length === 1 && assets.some((asset) => asset.id === transcription.media_id) ? `Transcript-aware ranking enabled · ${transcription.segments.length} timestamped segments` : "Transcript available, but not attached because its source video is ambiguous."}</small> : <small>Run speech transcription on the source video to enable dialogue-aware shot selection.</small>}
           {smartTimelineError && <p className="command-error" role="alert">{smartTimelineError}</p>}

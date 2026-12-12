@@ -66,7 +66,7 @@ test("mocked browser workflow: sign in, import, edit, autosave and download rend
   await page.getByLabel("Email").fill("editor@example.com");
   await page.getByLabel("Password").fill("safe-test-password-123");
   await page.getByRole("button", { name: /sign in/i }).click();
-  await expect(page.getByText("editor@example.com")).toBeVisible();
+  await expect(page.getByText("editor@example.com", { exact: true }).first()).toBeVisible();
 
   await page.getByLabel("Project ID").fill(projectId);
   await expect(page.getByText("Project workspace")).toBeVisible();
