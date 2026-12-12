@@ -5,10 +5,12 @@ on:
     branches:
       - main
       - "build/**"
+      - "feature/**"
   pull_request:
     branches:
       - main
       - "build/**"
+      - "integration/**"
   workflow_dispatch:
 
 permissions:
@@ -180,8 +182,6 @@ jobs:
 
       - name: Install Playwright Chromium and FFmpeg
         run: |
-          # The hosted image can contain a Microsoft apt source that returns 403.
-          # It is unrelated to this project and blocks apt-get update for Playwright.
           for source in /etc/apt/sources.list.d/*; do
             if [ -f "$source" ] && grep -q "packages.microsoft.com" "$source"; then
               sudo mv "$source" "$source.disabled"
