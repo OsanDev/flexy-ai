@@ -37,7 +37,7 @@ test.beforeEach(async ({ page }) => {
 test("password reset request displays the generic confirmation", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Forgot password?" }).click();
-  await page.getByLabel("Account email").fill("editor@example.com");
+  await page.getByLabel("Account email", { exact: true }).fill("editor@example.com");
   await page.getByRole("button", { name: "Send recovery email" }).click();
 
   await expect(page.getByRole("status")).toContainText(
@@ -50,8 +50,8 @@ test("reset link opens the new-password form and consumes the token", async ({ p
 
   await expect(page.getByRole("heading", { name: "Choose a new password" })).toBeVisible();
   await expect(page).not.toHaveURL(/reset_password=/);
-  await page.getByLabel("New password").fill("new-safe-password-123");
-  await page.getByLabel("Confirm new password").fill("new-safe-password-123");
+  await page.getByLabel("New password", { exact: true }).fill("new-safe-password-123");
+  await page.getByLabel("Confirm new password", { exact: true }).fill("new-safe-password-123");
   await page.getByRole("button", { name: "Update password" }).click();
 
   await expect(page.getByRole("status")).toContainText("Password updated.");
