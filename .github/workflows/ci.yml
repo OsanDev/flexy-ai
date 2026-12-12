@@ -83,7 +83,7 @@ jobs:
         run: npx playwright --version
 
       - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
 
       - name: Run browser end-to-end workflow
         run: npm run test:e2e
