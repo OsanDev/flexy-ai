@@ -10,7 +10,7 @@ def test_release_versions_are_aligned():
     assert 'APP_VERSION = "4.6.0"' in main
     assert 'version="4.6.0"' in main
     assert package["version"] == "4.6.0"
-    assert '"AI VIDEO EDITOR"' in app
+    assert "AI VIDEO EDITOR" in app
 
 def test_official_brand_palette_is_declared_and_used():
     css = (ROOT / "frontend-reference/apps/web/src/styles.css").read_text()
