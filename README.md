@@ -233,23 +233,31 @@ This is a local development example. For persistent data, mount a durable volume
 
 ## Current limitations and release gates
 
-- Full React-aware TypeScript checking and the Vite production build have not been confirmed in the current development workspace because npm dependency installation was blocked by package-registry DNS/network availability.
-- The Playwright workflow uses mocked API responses; a live browser test from real upload through real MP4 download is still required.
-- The API uses a fail-closed route allowlist. Registered project, media, render, and assistant endpoints are enabled only when their handlers enforce authenticated ownership; unknown or unreviewed `/api/` paths return HTTP `503`. State-changing browser requests also pass the global CSRF guard, with explicit origin/CSRF checks retained on authentication and subtitle-export routes.
-- Optional AI features require valid server-side provider credentials and network access.
-- The project has not completed a production security, scalability, accessibility, or deployment review.
+The current integration candidate has passed the GitHub Actions verification suite on commit `86b2abe5144ff6939e7fc11a12d4c1c7867e1a9f`: backend tests and real FFmpeg MP4 export, frontend TypeScript/timeline checks and Vite production build, mocked and live Playwright browser workflows, and Docker Compose/reverse-proxy integration. The Android emulator workflow also assembled the debug APK, installed it, and launched the app.
 
-Do not expose this development build to public users or store important source media in it until the release gates above are addressed. In particular, the current account flow does not include email verification, password reset, or abuse/rate-limit controls; the SQLite storage design is intended for a single-instance evaluation setup; and the editor footer explicitly identifies this as a development harness.
+These results establish a verified development candidate, not a public release. The following gates remain:
+
+- **Physical Android device acceptance:** install and test the debug APK on real hardware using [the acceptance checklist](docs/ANDROID_REAL_DEVICE_ACCEPTANCE.md). Emulator success is not proof of device compatibility.
+- **Release signing:** the current APK is a debug build, not a signed Play Store release artifact. Configure protected signing credentials before producing a release build.
+- **Production operations and security:** complete a deployment-specific review of secrets, trusted proxy configuration, HTTPS/cookies, backups, monitoring, privacy, accessibility, and abuse controls.
+- **AI provider validation:** optional provider-backed features require valid server-side credentials. Measure real latency, reliability, and edit-plan quality before treating them as production-ready.
+- **Storage scale:** the current SQLite design is intended for a single-instance evaluation setup; assess database and object-storage needs before scaling.
+
+The API uses a fail-closed route allowlist. Registered project, media, render, and assistant endpoints are enabled only when their handlers enforce authenticated ownership; unknown or unreviewed `/api/` paths return HTTP `503`. State-changing browser requests also pass the global CSRF guard.
+
+Do not expose this development candidate to public users or store irreplaceable source media in it until the remaining release gates are complete.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` defines GitHub Actions checks for:
+GitHub Actions currently verifies:
 
-1. Python compilation and the backend pytest suite, including real MP4 rendering.
-2. Frontend dependency installation, TypeScript checking, timeline-core tests, and Vite production build.
-3. Playwright Chromium workflow using mocked API responses.
+1. Backend compilation and pytest suite, including real MP4 rendering.
+2. Frontend TypeScript checking, timeline tests, and Vite production build.
+3. Mocked and live Playwright browser workflows, including real upload-to-MP4 download.
+4. Docker Compose and reverse-proxy integration.
+5. Android emulator APK assembly, installation, and launch.
 
-The workflow definition is included in this source package. Its presence does not mean a GitHub Actions run has passed. Check the repository's Actions tab for an actual run result.
+The production-proxy smoke workflow separately checks the configured Railway frontend-to-backend route when triggered. Always inspect the exact workflow run and commit SHA; workflow definitions alone do not prove a run passed.
 
 ## Release notes
 
