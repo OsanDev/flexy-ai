@@ -6,6 +6,7 @@ import { ProjectDashboard } from "./components/ProjectDashboard";
 import type { MediaAsset } from "./lib/mediaApi";
 import { projectApi } from "./lib/projectApi";
 import type { TimelineDocument } from "./lib/timelineGraph";
+import { AuthRecovery } from "./components/AuthRecovery";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 const DEFAULT_GRAPH = {
@@ -388,9 +389,11 @@ export default function App() {
           </form>
           {error && <p className="error" role="alert">{error}</p>}
           <p className="hint">Use the backend API configured in <code>VITE_API_BASE_URL</code>. The API must allow this page's origin.</p>
+          <AuthRecovery />
         </section>
       ) : (
         <section className="workspace">
+          <AuthRecovery signedIn />
           <div className="session-row">
             <div><p className="eyebrow">SIGNED IN AS</p><strong>{account}</strong></div>
             <button className="secondary" onClick={() => void signOut()}>Sign out</button>
