@@ -39,3 +39,14 @@ def test_safe_read_does_not_require_csrf_header():
         "/api/projects",
     )
     assert response.status_code == 401
+
+def test_authenticated_mutation_without_origin_is_rejected_before_route_dispatch():
+    storage.init_db()
+    client = TestClient(app)
+    client.cookies.set("flexy_session", "present-but-not-authenticated")
+    response = client.post(
+        "/api/projects",
+        json={"name": "CSRF probe", "project": {}, "expected_revision": 0},
+    )
+    assert response.status_code == 403
+    assert response.json()["detail"] == "CSRF validation failed."
