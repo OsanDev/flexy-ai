@@ -40,6 +40,30 @@ function writeLocalRecoverySnapshot(accountId: string, projectId: string, docume
   }
 }
 
+function readableApiError(value: unknown, fallback: string): string {
+  if (typeof value === "string") return value.trim() || fallback;
+  if (Array.isArray(value)) {
+    const messages = value
+      .map((entry) => {
+        if (!entry || typeof entry !== "object") return "";
+        const item = entry as Record<string, unknown>;
+        return readableApiError(item.message ?? item.msg ?? item.detail, "");
+      })
+      .filter(Boolean);
+    return messages.join(" ") || fallback;
+  }
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    for (const key of ["message", "detail", "msg", "error"]) {
+      if (record[key] !== undefined && record[key] !== value) {
+        const message = readableApiError(record[key], "");
+        if (message) return message;
+      }
+    }
+  }
+  return fallback;
+}
+
 async function authRequest(path: string, email: string, password: string) {
   const response = await fetch(`${API_BASE}/api/auth/${path}`, {
     method: "POST",
@@ -47,9 +71,14 @@ async function authRequest(path: string, email: string, password: string) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
   });
-  const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.detail ?? `Authentication failed (${response.status})`);
-  return payload;
+  const payload: unknown = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = payload && typeof payload === "object"
+      ? (payload as Record<string, unknown>).detail
+      : undefined;
+    throw new Error(readableApiError(detail, `Authentication failed (${response.status}).`));
+  }
+  return payload as { id: string; email: string };
 }
 
 export default function App() {
@@ -98,8 +127,13 @@ export default function App() {
     fetch(`${API_BASE}/api/auth/me`, { credentials: "include" })
       .then(async (response) => {
         if (response.status === 401) return null;
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload.detail ?? `Session check failed (${response.status}).`);
+        const payload: unknown = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const detail = payload && typeof payload === "object"
+            ? (payload as Record<string, unknown>).detail
+            : undefined;
+          throw new Error(readableApiError(detail, `Session check failed (${response.status}).`));
+        }
         return payload as { id: string; email: string };
       })
       .then((session) => {
