@@ -66,6 +66,18 @@ def init_db() -> None:
         );
         CREATE INDEX IF NOT EXISTS idx_sessions_user_active
             ON sessions(user_id, revoked_at, expires_at);
+        CREATE TABLE IF NOT EXISTS auth_action_tokens (
+            id TEXT PRIMARY KEY,
+            user_id TEXT NOT NULL,
+            purpose TEXT NOT NULL CHECK (purpose IN ('verify_email','reset_password')),
+            token_hash TEXT NOT NULL UNIQUE,
+            created_at INTEGER NOT NULL,
+            expires_at INTEGER NOT NULL,
+            used_at INTEGER,
+            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+        );
+        CREATE INDEX IF NOT EXISTS idx_auth_action_tokens_user_purpose
+            ON auth_action_tokens(user_id, purpose, expires_at);
         CREATE TABLE IF NOT EXISTS auth_rate_limits (
             scope_key TEXT PRIMARY KEY,
             attempts INTEGER NOT NULL,
