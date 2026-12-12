@@ -349,14 +349,14 @@ export default function App() {
       {/* Historical contract: PROJECT DASHBOARD / v4.2.37 was the first dashboard milestone. */}
       <nav className="topbar">
         <a className="brand" href="#" aria-label="FLEXY AI home"><img className="brand-logo" src="/icons/flexy-icon-192.svg" alt="" aria-hidden="true" /><span>FLEXY <b>AI</b></span></a>
-        <span className="lab-label">VIDEO EDITOR / v4.6.0</span>
+        <span className="lab-label">AI VIDEO EDITOR</span>
       </nav>
 
-      <section className="hero">
-        <p className="eyebrow">VIDEO WORKFLOW TEST ENVIRONMENT</p>
-        <h1>From timeline<br/><span>to final cut.</span></h1>
-        <p className="hero-copy">A browser integration lab for importing media, editing a timeline, previewing playback and testing protected exports.</p>
-      </section>
+      {!signedIn && <section className="hero">
+        <p className="eyebrow">YOUR CREATIVE WORKSPACE</p>
+        <h1>Make something<br/><span>worth watching.</span></h1>
+        <p className="hero-copy">Bring your footage together, shape your story and let FLEXY AI help with the finishing touches.</p>
+      </section>}
 
       {authChecking ? (
         <section className="panel auth-panel" role="status"><p className="eyebrow">SECURE SESSION</p><h2>Restoring your workspace…</h2><p className="hint">Checking your existing sign-in securely.</p></section>
@@ -381,6 +381,7 @@ export default function App() {
         </section>
       ) : (
         <section className="workspace">
+          <div className="workspace-intro"><div><p className="eyebrow">YOUR CREATIVE SPACE</p><h1>Good to see you.</h1><p className="hint">Pick up where you left off, or start a fresh edit.</p></div><div className="workspace-account"><span className="account-avatar">{(account.trim()[0] || "F").toUpperCase()}</span><span>{account}</span></div></div>
           <div className="session-row">
             <div><p className="eyebrow">SIGNED IN AS</p><strong>{account}</strong></div>
             <button className="secondary" onClick={() => void signOut()}>Sign out</button>
@@ -438,7 +439,7 @@ export default function App() {
           )}
         </section>
       )}
-      <footer>FLEXY AI · DEVELOPMENT HARNESS · NOT A PRODUCTION EDITOR</footer>
+      <footer>FLEXY AI · CREATE WITHOUT THE COMPLEXITY</footer>
     </main>
   );
 }
