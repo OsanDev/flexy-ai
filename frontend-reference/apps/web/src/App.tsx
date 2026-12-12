@@ -1,4 +1,6 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import { GoogleAuthProvider, signInWithPopup } from "firebase/auth";
+import { firebaseAuth, firebaseConfigured } from "./lib/firebase";
 import { ExportPanel } from "./components/ExportPanel";
 import { TimelineComposer } from "./components/TimelineComposer";
 import { AssetLibrary } from "./components/AssetLibrary";
@@ -74,6 +76,21 @@ async function authRequest(path: string, email: string, password: string) {
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(describeApiError(payload, `Authentication failed (${response.status})`));
   return payload;
+}
+
+async function firebaseExchange(idToken: string): Promise<{ id: string; email: string }> {
+  const response = await fetch(`${API_BASE}/api/auth/firebase/exchange`, {
+    method: "POST",
+    credentials: "include",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id_token: idToken }),
+  });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(describeApiError(payload, `Google sign-in failed (${response.status})`));
+  if (!payload || typeof payload.id !== "string" || typeof payload.email !== "string") {
+    throw new Error("The sign-in service returned an invalid account response.");
+  }
+  return payload as { id: string; email: string };
 }
 
 export default function App() {
@@ -178,6 +195,25 @@ export default function App() {
       setSignedIn(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not authenticate.");
+    }
+  };
+
+  const signInWithGoogle = async () => {
+    setError("");
+    if (!firebaseAuth) {
+      setError("Google sign-in is not configured yet. Please use email and password.");
+      return;
+    }
+    try {
+      const credential = await signInWithPopup(firebaseAuth, new GoogleAuthProvider());
+      const idToken = await credential.user.getIdToken();
+      const result = await firebaseExchange(idToken);
+      setAccount(result.email);
+      setAccountId(result.id);
+      setSignedIn(true);
+    } catch (cause) {
+      const message = cause instanceof Error ? cause.message : "Could not sign in with Google.";
+      setError(message);
     }
   };
 
@@ -378,6 +414,10 @@ export default function App() {
             <button className="primary" type="submit">Sign in <span>↗</span></button>
             <button className="secondary" type="button" onClick={(event) => void signIn(event as unknown as FormEvent, "register")}>Create account</button>
           </form>
+          {firebaseConfigured && <div className="auth-provider-divider"><span>OR</span></div>}
+          {firebaseConfigured && <button className="secondary google-sign-in" type="button" onClick={() => void signInWithGoogle()} disabled={!firebaseAuth}>
+            <span aria-hidden="true">G</span> Continue with Google
+          </button>}
           {error && <p className="error" role="alert">{error}</p>}
           <p className="hint">Use the backend API configured in <code>VITE_API_BASE_URL</code>. The API must allow this page's origin.</p>
         </section>
