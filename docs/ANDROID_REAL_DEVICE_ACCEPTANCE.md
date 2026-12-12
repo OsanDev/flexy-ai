@@ -5,9 +5,9 @@ This checklist is the final functional gate before calling the Android app relea
 ## Build under test
 
 - Branch: `integration/release-candidate`
-- Source commit: `86e887ac903590fc8ada90f4c8825e757165a191`
-- Workflow run: https://github.com/OsanDev/flexy-ai/actions/runs/48955881449
-- Artifact: `flexy-ai-android-debug` (artifact ID `16608034966`)
+- Source commit: `a9f21a6120b99bd58e2e70f846a3cf564188dd21`
+- Workflow run: https://github.com/OsanDev/flexy-ai/actions/runs/48957198889
+- Artifact: `flexy-ai-android-debug` (artifact ID `16609412798`)
 - Artifact download: https://github.com/OsanDev/flexy-ai/actions/runs/48955881449/artifacts/16608034966
 - Artifact expiry: 2026-12-26
 - Package ID: `com.flexyai.editor`
