@@ -15,6 +15,30 @@ const DEFAULT_GRAPH = {
   export_preset: "1080p",
 };
 
+function describeApiError(payload: unknown, fallback: string): string {
+  if (!payload || typeof payload !== "object") return fallback;
+  const record = payload as Record<string, unknown>;
+  const detail = record.detail;
+  if (typeof detail === "string" && detail.trim()) return detail;
+  if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+    const item = detail as Record<string, unknown>;
+    if (typeof item.message === "string" && item.message.trim()) return item.message;
+    if (typeof item.detail === "string" && item.detail.trim()) return item.detail;
+  }
+  if (typeof record.message === "string" && record.message.trim()) return record.message;
+  if (Array.isArray(detail)) {
+    const messages = detail.map((entry) => {
+      if (!entry || typeof entry !== "object") return "";
+      const issue = entry as Record<string, unknown>;
+      const location = Array.isArray(issue.loc) ? issue.loc.filter((part) => typeof part === "string" || typeof part === "number").join(" → ") : "";
+      const message = typeof issue.msg === "string" ? issue.msg : "";
+      return [location, message].filter(Boolean).join(": ");
+    }).filter(Boolean);
+    if (messages.length) return messages.join(" ");
+  }
+  return fallback;
+}
+
 function cookieValue(name: string): string | null {
   const prefix = `${name}=`;
   const item = document.cookie.split("; ").find((part) => part.startsWith(prefix));
@@ -48,7 +72,7 @@ async function authRequest(path: string, email: string, password: string) {
     body: JSON.stringify({ email, password }),
   });
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(payload.detail ?? `Authentication failed (${response.status})`);
+  if (!response.ok) throw new Error(describeApiError(payload, `Authentication failed (${response.status})`));
   return payload;
 }
 
@@ -99,7 +123,7 @@ export default function App() {
       .then(async (response) => {
         if (response.status === 401) return null;
         const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload.detail ?? `Session check failed (${response.status}).`);
+        if (!response.ok) throw new Error(describeApiError(payload, `Session check failed (${response.status}).`));
         return payload as { id: string; email: string };
       })
       .then((session) => {
