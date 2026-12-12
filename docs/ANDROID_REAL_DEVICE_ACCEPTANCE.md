@@ -5,11 +5,12 @@ This checklist is the final functional gate before calling the Android app relea
 ## Build under test
 
 - Branch: `integration/release-candidate`
-- Source commit: `a9f21a6120b99bd58e2e70f846a3cf564188dd21`
-- Workflow run: https://github.com/OsanDev/flexy-ai/actions/runs/48957198889
-- Artifact: `flexy-ai-android-debug` (artifact ID `16609412798`)
-- Artifact download: https://github.com/OsanDev/flexy-ai/actions/runs/48955881449/artifacts/16608034966
+- Source commit: `1b1780c0b82e6debd471ace57e68b1fe580b8598`
+- Workflow run: https://github.com/OsanDev/flexy-ai/actions/runs/48958985216
+- Artifact: `flexy-ai-android-debug` (artifact ID `16609359664`)
+- Artifact download: https://github.com/OsanDev/flexy-ai/actions/runs/48958985216/artifacts/16609359664
 - Artifact expiry: 2026-12-26
+- SHA-256: `6810f87319d40be9f59d48d3c0a7b962e66f5baef02d2afcc5ce28643506a50c`
 - Package ID: `com.flexyai.editor`
 - Build type: debug APK (not a Play Store release)
 
