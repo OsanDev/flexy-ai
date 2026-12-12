@@ -74,7 +74,9 @@ def test_password_reset_is_generic_and_revokes_existing_sessions(tmp_path, monke
         existing_session = client.cookies["flexy_session"]
 
         missing = client.post("/api/auth/password-reset/request",
-                              json={"email": "nobody@example.test"}, headers=ORIGIN)
+                              json={"email": "nobody@example.test"}, headers={
+                                  **ORIGIN, "x-csrf-token": client.cookies["flexy_csrf"]
+                              })
         assert missing.status_code == 200
         assert missing.json()["message"] == "If an account matches that address, a recovery email will be sent."
         assert sent == []
