@@ -1,7 +1,9 @@
 from __future__ import annotations
-import hashlib, hmac, ipaddress, os, secrets, time
+import hashlib, hmac, ipaddress, os, secrets, time, uuid
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
+from argon2 import PasswordHasher
+from .firebase_auth import FirebaseAuthNotConfigured, FirebaseTokenInvalid, verify_firebase_id_token
 from . import storage
 from .auth_core import (AuthError, InvalidCredentials, authenticate, create_session,
                         create_user, resolve_session, revoke_session)
@@ -239,3 +241,95 @@ def logout(request: Request, response: Response):
     response.delete_cookie(COOKIE, path="/")
     response.delete_cookie(CSRF, path="/")
     return {"logged_out": True}
+
+
+class FirebaseExchange(BaseModel):
+    id_token: str = Field(min_length=1, max_length=16_384)
+
+
+@router.post("/firebase/exchange")
+def firebase_exchange(payload: FirebaseExchange, request: Request, response: Response):
+    """Exchange a verified Firebase identity for a normal FLEXY session.
+
+    Existing email accounts are never silently linked based on matching email.
+    An explicit, authenticated account-link flow is required for that case.
+    """
+    _origin_check(request)
+    try:
+        claims = verify_firebase_id_token(payload.id_token)
+    except FirebaseAuthNotConfigured as exc:
+        raise HTTPException(503, str(exc)) from exc
+    except FirebaseTokenInvalid as exc:
+        raise HTTPException(401, str(exc)) from exc
+
+    provider = (claims.get("firebase") or {}).get("sign_in_provider")
+    firebase_uid = claims.get("uid")
+    email = claims.get("email")
+    if (provider not in {"google.com", "password"}
+            or not isinstance(firebase_uid, str) or not firebase_uid
+            or not isinstance(email, str) or not email.strip()
+            or claims.get("email_verified") is not True):
+        raise HTTPException(
+            403, "Use a supported sign-in method with a verified email address."
+        )
+
+    email = email.strip().casefold()
+    db = storage.connect()
+    try:
+        identity = db.execute(
+            "SELECT u.id, u.email, u.is_active FROM firebase_identities i "
+            "JOIN users u ON u.id=i.user_id WHERE i.provider=? AND i.firebase_uid=?",
+            (provider, firebase_uid),
+        ).fetchone()
+        if identity is not None:
+            if not identity["is_active"]:
+                raise HTTPException(403, "This FLEXY account is inactive.")
+            user_id, user_email = identity["id"], identity["email"]
+        else:
+            # Do not merge or attach identities based on email equality.
+            existing = db.execute(
+                "SELECT id FROM users WHERE email=?", (email,)
+            ).fetchone()
+            if existing is not None:
+                raise HTTPException(
+                    409,
+                    "A FLEXY account already uses this email. Sign in to that account first; automatic account linking is disabled.",
+                )
+
+            user_id = str(uuid.uuid4())
+            # Legacy FLEXY accounts require a password hash. A random secret
+            # makes this provider-created account unusable via password login
+            # until the user explicitly sets a password through a recovery flow.
+            unusable_password_hash = PasswordHasher().hash(secrets.token_urlsafe(48))
+            try:
+                with db:
+                    db.execute(
+                        "INSERT INTO users(id,email,password_hash,email_verified_at) "
+                        "VALUES(?,?,?,CURRENT_TIMESTAMP)",
+                        (user_id, email, unusable_password_hash),
+                    )
+                    db.execute(
+                        "INSERT INTO firebase_identities(provider,firebase_uid,user_id) "
+                        "VALUES(?,?,?)",
+                        (provider, firebase_uid, user_id),
+                    )
+            except Exception:
+                # A concurrent first sign-in may have created this identity.
+                identity = db.execute(
+                    "SELECT u.id, u.email, u.is_active FROM firebase_identities i "
+                    "JOIN users u ON u.id=i.user_id WHERE i.provider=? AND i.firebase_uid=?",
+                    (provider, firebase_uid),
+                ).fetchone()
+                if identity is None:
+                    raise HTTPException(409, "This account could not be created safely.")
+                if not identity["is_active"]:
+                    raise HTTPException(403, "This FLEXY account is inactive.")
+                user_id, email = identity["id"], identity["email"]
+            user_email = email
+
+        token, _ = create_session(db, user_id)
+    finally:
+        db.close()
+
+    _issue(response, token)
+    return {"id": user_id, "email": user_email}
