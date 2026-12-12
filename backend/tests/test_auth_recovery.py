@@ -1,5 +1,4 @@
 import re
-from urllib.parse import urlparse, parse_qs
 
 from fastapi.testclient import TestClient
 
@@ -81,7 +80,9 @@ def test_password_reset_is_generic_and_revokes_existing_sessions(tmp_path, monke
         assert sent == []
 
         requested = client.post("/api/auth/password-reset/request",
-                                json={"email": EMAIL}, headers=ORIGIN)
+                                json={"email": EMAIL}, headers={
+                                    **ORIGIN, "x-csrf-token": client.cookies["flexy_csrf"]
+                                })
         assert requested.status_code == 200
         assert requested.json() == missing.json()
         assert len(sent) == 1
