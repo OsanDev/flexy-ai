@@ -182,8 +182,8 @@ def request_password_reset(payload: EmailAddress, request: Request):
             try:
                 link = f"{_public_frontend_url()}/?reset_password={token}"
                 _send_email(row["email"], "Reset your FLEXY AI password", f"Use this link to choose a new password:\n\n{link}\n\nThis link expires in 30 minutes. If you did not request a reset, you can ignore this message.")
-            except (RuntimeError, OSError, smtplib.SMTPException) as exc:
-                # Keep account existence private even when delivery is unavailable.
+            except Exception as exc:
+                # Keep account existence private even when configuration or delivery fails.
                 _logger.warning("Password recovery email delivery failed: %s", type(exc).__name__)
     finally:
         db.close()
