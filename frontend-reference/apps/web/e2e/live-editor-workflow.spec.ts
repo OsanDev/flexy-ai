@@ -34,7 +34,7 @@ test("live browser workflow: register, upload media, edit timeline and download 
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Password").fill(password);
     await page.getByRole("button", { name: /create account/i }).click();
-    await expect(page.getByText(email)).toBeVisible();
+    await expect(page.getByText(email, { exact: true }).first()).toBeVisible();
 
     await page.getByLabel("New project name").fill("Live MP4 verification");
     await page.getByRole("button", { name: /create project/i }).click();
