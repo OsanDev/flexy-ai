@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import os
 import secrets
 import smtplib
@@ -21,6 +22,7 @@ from .auth_api import (
 
 router = APIRouter(prefix="/api/auth", tags=["authentication"])
 _hasher = PasswordHasher()
+_logger = logging.getLogger(__name__)
 TOKEN_TTL = {"verify_email": 24 * 60 * 60, "reset_password": 30 * 60}
 GENERIC_RESET_MESSAGE = "If an account matches that address, a recovery email will be sent."
 
@@ -117,9 +119,16 @@ def _public_frontend_url() -> str:
 
 
 @router.post("/verification/request")
-def request_email_verification(_request: Request, user=Depends(current_user)):
+def request_email_verification(request: Request, user=Depends(current_user)):
     db = storage.connect()
     try:
+        now = int(time.time())
+        user_key = _rate_limit_key("verification-user", user.id)
+        ip_key = _rate_limit_key("verification-ip", _client_ip(request))
+        _check_rate_limit(db, user_key, now, 60 * 60)
+        _check_rate_limit(db, ip_key, now, 15 * 60)
+        _record_rate_limit_attempt(db, user_key, now, 3, 60 * 60)
+        _record_rate_limit_attempt(db, ip_key, now, 10, 15 * 60)
         row = db.execute("SELECT email_verified_at,email FROM users WHERE id=?", (user.id,)).fetchone()
         if row is None:
             raise HTTPException(401, "Authentication required.")
