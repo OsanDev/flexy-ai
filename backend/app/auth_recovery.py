@@ -29,8 +29,11 @@ class EmailAddress(BaseModel):
     email: str = Field(min_length=3, max_length=254)
 
 
-class ResetPassword(BaseModel):
+class ActionToken(BaseModel):
     token: str = Field(min_length=32, max_length=256)
+
+
+class ResetPassword(ActionToken):
     password: str = Field(min_length=12, max_length=1024)
 
 
@@ -133,7 +136,7 @@ def request_email_verification(_request: Request, user=Depends(current_user)):
 
 
 @router.post("/verification/confirm")
-def confirm_email_verification(payload: ResetPassword):
+def confirm_email_verification(payload: ActionToken):
     db = storage.connect()
     try:
         user_id = _consume_action_token(db, payload.token, "verify_email")
