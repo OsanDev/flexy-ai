@@ -60,14 +60,16 @@ def _send_email(recipient: str, subject: str, body: str) -> None:
     message.set_content(body)
     context = ssl.create_default_context()
     timeout = float(os.getenv("FLEXY_SMTP_TIMEOUT_SECONDS", "10"))
-    if os.getenv("FLEXY_SMTP_IMPLICIT_TLS", "false").lower() == "true":
+    use_starttls = os.getenv("FLEXY_SMTP_STARTTLS", "true").lower() == "true"
+    use_implicit_tls = os.getenv("FLEXY_SMTP_IMPLICIT_TLS", "false").lower() == "true"
+    if use_starttls == use_implicit_tls:
+        raise RuntimeError("Configure exactly one SMTP TLS mode: STARTTLS or implicit TLS.")
+    if use_implicit_tls:
         with smtplib.SMTP_SSL(host, port, context=context, timeout=timeout) as smtp:
             if username:
                 smtp.login(username, password)
             smtp.send_message(message)
         return
-    if os.getenv("FLEXY_SMTP_STARTTLS", "true").lower() != "true":
-        raise RuntimeError("SMTP must use STARTTLS or implicit TLS.")
     with smtplib.SMTP(host, port, timeout=timeout) as smtp:
         smtp.ehlo()
         smtp.starttls(context=context)
