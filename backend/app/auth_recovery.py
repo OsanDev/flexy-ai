@@ -9,6 +9,7 @@ import ssl
 import time
 import uuid
 from email.message import EmailMessage
+from urllib.parse import urlsplit
 
 from argon2 import PasswordHasher
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -114,8 +115,21 @@ def _consume_action_token(db, token: str, purpose: str):
 
 def _public_frontend_url() -> str:
     value = os.getenv("FLEXY_PUBLIC_URL", "").strip().rstrip("/")
-    if not value.startswith("https://"):
-        raise RuntimeError("FLEXY_PUBLIC_URL must be an HTTPS URL.")
+    try:
+        parsed = urlsplit(value)
+        # Accessing .port validates the configured port and rejects malformed values.
+        parsed.port
+    except ValueError as exc:
+        raise RuntimeError("FLEXY_PUBLIC_URL must be a valid HTTPS origin.") from exc
+    if (
+        parsed.scheme != "https"
+        or not parsed.hostname
+        or parsed.username is not None
+        or parsed.password is not None
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise RuntimeError("FLEXY_PUBLIC_URL must be a valid HTTPS origin without credentials, query, or fragment.")
     return value
 
 
