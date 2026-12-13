@@ -11,6 +11,7 @@ TTL_SECONDS = 7 * 24 * 60 * 60
 class User:
     id: str
     email: str
+    email_verified_at: int | None = None
 
 class AuthError(Exception): pass
 class InvalidCredentials(AuthError): pass
@@ -39,7 +40,7 @@ def create_user(db: sqlite3.Connection, email: str, password: str) -> User:
 
 def authenticate(db: sqlite3.Connection, email: str, password: str) -> User:
     email = email.strip().casefold()
-    row = db.execute("SELECT id,email,password_hash,is_active FROM users WHERE email=?", (email,)).fetchone()
+    row = db.execute("SELECT id,email,password_hash,is_active,email_verified_at FROM users WHERE email=?", (email,)).fetchone()
     if row is None:
         raise InvalidCredentials()
     try:
@@ -51,7 +52,7 @@ def authenticate(db: sqlite3.Connection, email: str, password: str) -> User:
     if _hasher.check_needs_rehash(row["password_hash"]):
         db.execute("UPDATE users SET password_hash=? WHERE id=?", (_hasher.hash(password), row["id"]))
         db.commit()
-    return User(row["id"], row["email"])
+    return User(row["id"], row["email"], row["email_verified_at"])
 
 def create_session(db: sqlite3.Connection, user_id: str) -> tuple[str, int]:
     token = secrets.token_urlsafe(32)
@@ -65,14 +66,14 @@ def resolve_session(db: sqlite3.Connection, token: str | None) -> User | None:
     if not token or len(token) > 512:
         return None
     now = int(time.time())
-    row = db.execute("""SELECT u.id,u.email FROM sessions s JOIN users u ON u.id=s.user_id
+    row = db.execute("""SELECT u.id,u.email,u.email_verified_at FROM sessions s JOIN users u ON u.id=s.user_id
         WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.is_active=1""",
         (_digest(token), now)).fetchone()
     if row is None:
         return None
     db.execute("UPDATE sessions SET last_seen_at=? WHERE token_hash=?", (now, _digest(token)))
     db.commit()
-    return User(row["id"], row["email"])
+    return User(row["id"], row["email"], row["email_verified_at"])
 
 def revoke_session(db: sqlite3.Connection, token: str) -> None:
     db.execute("UPDATE sessions SET revoked_at=? WHERE token_hash=? AND revoked_at IS NULL",
