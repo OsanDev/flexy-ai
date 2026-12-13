@@ -1,14 +1,15 @@
 # FLEXY AI Production Readiness
 
-**Status: Not approved for public production release.** The automated CI and Android emulator checks are green, but several operational and account-lifecycle requirements remain open.
+**Status: Not approved for public production release.** The latest full CI and Android emulator checks are green. Secure email verification and password recovery are implemented in draft PR #34 and covered by automated tests; real SMTP delivery and production configuration remain unverified.
 
 ## Latest automated baseline
 
-The latest reviewed commit before this checklist was `6f17ad79215da348aad998f13ff7dff3481ac8a2`.
+The latest reviewed feature-branch commit is `de68705f169343b7c6eab0ca2960ce4b6c528638`.
 
-- Full CI: [run 48963665003](https://github.com/OsanDev/flexy-ai/actions/runs/48963665003) — frontend typecheck, timeline tests, production build, backend tests including real FFmpeg MP4 smoke tests, Playwright workflows, and Docker Compose/reverse-proxy integration passed.
-- Android PR emulator: [run 48963665011](https://github.com/OsanDev/flexy-ai/actions/runs/48963665011) — debug APK assembled, installed, and launched successfully.
-- Android push emulator: [run 48963660815](https://github.com/OsanDev/flexy-ai/actions/runs/48963660815) — passed.
+- Full CI: [run 49054395961](https://github.com/OsanDev/flexy-ai/actions/runs/49054395961) — frontend typecheck, timeline tests, production build, backend tests including real FFmpeg MP4 smoke tests, Playwright workflows, and Docker Compose/reverse-proxy integration passed.
+- Android emulator: [run 49054395917](https://github.com/OsanDev/flexy-ai/actions/runs/49054395917) — debug APK assembled, installed, and launched successfully.
+
+These results establish automated build and emulator coverage only. They do not establish physical-device acceptance, production deployment readiness, real email delivery, or release signing.
 
 These results establish automated build and emulator coverage only. They do not establish physical-device acceptance, production deployment readiness, or release signing.
 
@@ -18,8 +19,8 @@ These results establish automated build and emulator coverage only. They do not 
 |---|---|---|
 | Physical Android acceptance | Open | Install on a real supported phone; verify sign-in, import, timeline edits, save/reopen, MP4 export and playback, and sign-out. |
 | Release signing | Open | Configure protected signing credentials outside the repository; produce and verify a signed release APK/AAB. Never commit keystores or passwords. |
-| Email verification | Open | Implement and test verified-email lifecycle, expiring single-use tokens, resend limits, and account state enforcement. The inspected authentication router currently exposes registration, login, session, CSRF, and logout flows; no email-verification endpoint was found there. |
-| Password recovery | Open | Implement and test expiring single-use reset tokens, abuse/rate limits, session revocation after reset, and non-enumerating responses. No password-reset endpoint was found in the inspected authentication router. |
+| Email verification | Automated implementation passed; staging open | PR #34 adds hashed, expiring, single-use verification tokens, resend limits, confirmation endpoint, and `email_verified` account state exposed by `/api/auth/me`, login, and registration. Backend and browser tests pass. Configure a real SMTP provider in staging and verify delivery, link expiry/reuse, and the end-to-end flow. Email verification is not enforced at login; decide and implement an explicit product policy before requiring it. |
+| Password recovery | Automated implementation passed; staging open | PR #34 adds hashed, expiring, single-use reset tokens, IP/email rate limits, generic non-enumerating responses, Argon2 password updates, and revocation of active sessions. Backend and browser tests pass. Configure real SMTP in staging and verify actual delivery and full reset flow. |
 | Production proxy configuration | Open | Replace the fixed Railway backend hostname in `frontend-reference/apps/web/nginx.conf` with a deployment-configurable and validated origin; verify TLS hostname validation and proxy routing. |
 | Trusted proxy secret | Open | Provision a high-entropy `FLEXY_TRUSTED_PROXY_SECRET` through the deployment secret manager, never source control; verify trusted client-IP relay end to end. |
 | Persistent data backup and restore | Open | Define automated backups for SQLite data and uploaded media/render files, retention, encryption, recovery objectives, and complete restore drills. A persistent Docker volume alone is not a backup. |
@@ -36,4 +37,4 @@ These results establish automated build and emulator coverage only. They do not 
 
 ## Release decision
 
-Keep PR #33 in draft and do not merge, deploy, or publish until the open release gates are completed and reviewed. A green CI run or successful emulator launch is not a substitute for the real-device, security, operational, and signing evidence above.
+Keep PR #33 and PR #34 in draft. Do not merge, deploy, or publish until the open release gates are completed and reviewed. A green CI run or successful emulator launch is not a substitute for the real-device, security, operational, and signing evidence above.
