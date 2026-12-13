@@ -4,14 +4,12 @@
 
 ## Latest automated baseline
 
-The latest reviewed feature-branch commit is `de68705f169343b7c6eab0ca2960ce4b6c528638`.
+The latest reviewed feature-branch commit is `d61ef3ae245ac780b31f87976ded167146aa8e41` (readiness documentation update).
 
 - Full CI: [run 49054395961](https://github.com/OsanDev/flexy-ai/actions/runs/49054395961) — frontend typecheck, timeline tests, production build, backend tests including real FFmpeg MP4 smoke tests, Playwright workflows, and Docker Compose/reverse-proxy integration passed.
 - Android emulator: [run 49054395917](https://github.com/OsanDev/flexy-ai/actions/runs/49054395917) — debug APK assembled, installed, and launched successfully.
 
 These results establish automated build and emulator coverage only. They do not establish physical-device acceptance, production deployment readiness, real email delivery, or release signing.
-
-These results establish automated build and emulator coverage only. They do not establish physical-device acceptance, production deployment readiness, or release signing.
 
 ## Release gates
 
