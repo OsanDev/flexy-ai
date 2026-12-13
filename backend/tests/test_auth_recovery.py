@@ -160,6 +160,7 @@ def test_password_reset_rejects_expired_token(tmp_path, monkeypatch):
     "https:///missing-host",
     "https://user:password@flexy.example",
     "https://flexy.example?next=https://attacker.example",
+    "https://flexy.example/nested/path",
     "https://flexy.example#fragment",
     "https://flexy.example/subpath",
     "https://flexy.example:invalid",
