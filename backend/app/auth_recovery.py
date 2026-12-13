@@ -124,6 +124,7 @@ def _public_frontend_url() -> str:
     if (
         parsed.scheme != "https"
         or not parsed.hostname
+        or parsed.path not in ("", "/")
         or parsed.username is not None
         or parsed.password is not None
         or parsed.path not in ("", "/")
