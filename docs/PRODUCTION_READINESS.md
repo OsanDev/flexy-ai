@@ -1,13 +1,14 @@
 # FLEXY AI Production Readiness
 
-**Status: Not approved for public production release.** The latest full CI and Android emulator checks are green. Secure email verification and password recovery are implemented in draft PR #34 and covered by automated tests; real SMTP delivery and production configuration remain unverified.
+**Status: Not approved for public production release.** The latest full CI and Android emulator checks are green on feature commit `b2bf1ea008c0400ed5a2604653491fb16844797f`. Secure email verification and password recovery are implemented in draft PR #34 and covered by automated tests; real SMTP delivery and production configuration remain unverified.
 
 ## Latest automated baseline
 
-The latest reviewed feature-branch commit is `d61ef3ae245ac780b31f87976ded167146aa8e41` (readiness documentation update).
+The latest verified feature-branch commit is `b2bf1ea008c0400ed5a2604653491fb16844797f` (exclusive SMTP TLS-mode validation and tests).
 
-- Full CI: [run 49054395961](https://github.com/OsanDev/flexy-ai/actions/runs/49054395961) — frontend typecheck, timeline tests, production build, backend tests including real FFmpeg MP4 smoke tests, Playwright workflows, and Docker Compose/reverse-proxy integration passed.
-- Android emulator: [run 49054395917](https://github.com/OsanDev/flexy-ai/actions/runs/49054395917) — debug APK assembled, installed, and launched successfully.
+- Full CI: [run 49114572967](https://github.com/OsanDev/flexy-ai/actions/runs/49114572967) — frontend typecheck, timeline tests, production build, backend tests including real FFmpeg MP4 smoke tests, Playwright workflows, and Docker Compose/reverse-proxy integration passed.
+- Android emulator: [run 49114572971](https://github.com/OsanDev/flexy-ai/actions/runs/49114572971) — debug APK assembled, installed, and launched successfully.
+- Android debug artifact: `flexy-ai-android-debug` (artifact ID `16676781450`), SHA-256 `89a49d19902ca4be90bf9dbb8fdf856926b4499364d462b72f2407748a41b099`; expires 2026-12-27.
 
 These results establish automated build and emulator coverage only. They do not establish physical-device acceptance, production deployment readiness, real email delivery, or release signing.
 
