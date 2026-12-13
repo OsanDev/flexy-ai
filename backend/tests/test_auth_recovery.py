@@ -5,7 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app import storage
-from app.auth_recovery import _public_frontend_url
+from app.auth_recovery import _public_frontend_url, _send_email
 from app.main import app
 
 
@@ -174,3 +174,16 @@ def test_public_frontend_url_rejects_invalid_origins(monkeypatch, url):
 def test_public_frontend_url_accepts_https_origin(monkeypatch):
     monkeypatch.setenv("FLEXY_PUBLIC_URL", "https://flexy.example")
     assert _public_frontend_url() == "https://flexy.example"
+
+
+@pytest.mark.parametrize(
+    ("starttls", "implicit_tls"),
+    [("true", "true"), ("false", "false")],
+)
+def test_smtp_rejects_ambiguous_or_unencrypted_transport(monkeypatch, starttls, implicit_tls):
+    monkeypatch.setenv("FLEXY_SMTP_HOST", "smtp.example.test")
+    monkeypatch.setenv("FLEXY_EMAIL_FROM", "noreply@example.test")
+    monkeypatch.setenv("FLEXY_SMTP_STARTTLS", starttls)
+    monkeypatch.setenv("FLEXY_SMTP_IMPLICIT_TLS", implicit_tls)
+    with pytest.raises(RuntimeError, match="exactly one SMTP TLS mode"):
+        _send_email("recipient@example.test", "Test", "Body")
