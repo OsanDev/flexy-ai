@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f7f5">
+  <meta name="description" content="JODIVK — AI-powered video editing and filmmaking. Create without limits.">
+  <title>JODIVK — Create without limits</title>
+  <style>
+    :root{color-scheme:light;--ink:#171717;--muted:#686868;--paper:#f7f7f5;--line:#e5e5e2;--tile:#242424;--accent:#c9c9c9}
+    *{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    a{color:inherit;text-decoration:none}.wrap{width:min(1120px,calc(100% - 40px));margin:auto}
+    header{height:82px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+    .brand{display:flex;align-items:center;gap:13px;font-size:22px;font-weight:750;letter-spacing:-1px}.mark{width:44px;height:44px;border-radius:15px;background:#242424;color:#c8c8c8;display:grid;place-items:center;font-size:35px;line-height:1;font-family:Arial,sans-serif}
+    nav{display:flex;gap:28px;color:#555;font-size:14px}nav a:hover{color:#000}.nav-cta,.primary{background:#171717;color:#fff;border-radius:999px;padding:13px 19px;font-size:14px;font-weight:650}
+    .hero{padding:104px 0 90px;display:grid;grid-template-columns:1.15fr .85fr;gap:70px;align-items:center}
+    .eyebrow{font-size:12px;letter-spacing:2.4px;text-transform:uppercase;color:#777;font-weight:700}
+    h1{font-size:clamp(48px,7vw,84px);line-height:.98;letter-spacing:-5px;margin:24px 0 22px;font-weight:760;max-width:720px}
+    .lead{font-size:19px;line-height:1.65;color:#626262;max-width:570px;margin:0 0 30px}
+    .actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.secondary{border:1px solid #cfcfcb;border-radius:999px;padding:12px 18px;font-size:14px;font-weight:650}
+    .preview{min-height:390px;background:linear-gradient(145deg,#292929,#101010);border-radius:28px;padding:24px;color:#fff;box-shadow:0 24px 65px #0002;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;position:relative}
+    .preview:before{content:"";position:absolute;width:340px;height:340px;border:1px solid #ffffff18;border-radius:50%;right:-100px;top:40px;box-shadow:0 0 0 35px #ffffff08,0 0 0 75px #ffffff05}
+    .preview-top,.preview-bottom{position:relative;z-index:1;display:flex;justify-content:space-between;align-items:center;color:#bdbdbd;font-size:12px;letter-spacing:1px}
+    .timeline{position:relative;z-index:1;display:grid;gap:10px}.track{height:42px;border-radius:9px;background:#ffffff13;display:flex;gap:5px;padding:5px}.clip{border-radius:5px;background:linear-gradient(110deg,#888,#d8d8d8);height:100%}.clip:nth-child(2){background:linear-gradient(110deg,#555,#999)}.clip:nth-child(3){background:linear-gradient(110deg,#aaa,#eee)}
+    .track.audio .clip{background:#858585}.track.caption .clip{background:#d3d3d3}
+    .section{padding:82px 0;border-top:1px solid var(--line)}.section h2{font-size:clamp(32px,4vw,48px);letter-spacing:-2px;margin:12px 0 16px}.section-intro{max-width:620px;color:var(--muted);line-height:1.7}
+    .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:34px}.card{padding:25px;border:1px solid var(--line);border-radius:20px;background:#fff;min-height:190px}.card .num{font-size:12px;color:#888;letter-spacing:1px}.card h3{font-size:19px;margin:24px 0 9px}.card p{color:#666;line-height:1.6;font-size:14px;margin:0}
+    .statement{padding:76px 0;text-align:center;background:#202020;color:white}.statement h2{font-size:clamp(36px,5vw,62px);letter-spacing:-3px;margin:0 0 14px}.statement p{color:#c4c4c4;margin:0}
+    footer{padding:26px 0;color:#777;font-size:13px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}
+    @media(max-width:760px){.wrap{width:min(100% - 32px,600px)}header{height:70px}.brand{font-size:19px}.mark{width:40px;height:40px}nav{display:none}.hero{padding:70px 0 60px;grid-template-columns:1fr;gap:42px}h1{letter-spacing:-3px}.preview{min-height:300px}.grid{grid-template-columns:1fr}.section{padding:60px 0}footer{flex-direction:column}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="#" aria-label="JODIVK home"><span class="mark" aria-hidden="true">✳</span><span>JODIVK</span></a>
+      <nav aria-label="Main navigation"><a href="#studio">Studio</a><a href="#capabilities">Capabilities</a><a href="#vision">Vision</a></nav>
+      <a class="nav-cta" href="#studio">Explore the studio</a>
+    </header>
+    <main>
+      <section class="hero" id="studio">
+        <div>
+          <div class="eyebrow">AI video editing · AI filmmaking</div>
+          <h1>Your ideas.<br>Every frame.</h1>
+          <p class="lead">JODIVK is being built as a creative workspace for shaping videos, stories and films — from a first cut to a finished project.</p>
+          <div class="actions"><a class="primary" href="#capabilities">Discover the vision</a><a class="secondary" href="#vision">Why JODIVK</a></div>
+        </div>
+        <div class="preview" role="img" aria-label="Illustrative video editing timeline preview">
+          <div class="preview-top"><span>JODIVK / STUDIO</span><span>PROJECT 001</span></div>
+          <div class="timeline">
+            <div class="track"><div class="clip" style="width:29%"></div><div class="clip" style="width:38%"></div><div class="clip" style="width:23%"></div></div>
+            <div class="track audio"><div class="clip" style="width:46%"></div><div class="clip" style="width:35%"></div></div>
+            <div class="track caption"><div class="clip" style="width:22%"></div><div class="clip" style="width:30%"></div><div class="clip" style="width:18%"></div></div>
+          </div>
+          <div class="preview-bottom"><span>VIDEO · AUDIO · CAPTIONS</span><span>00:42:18</span></div>
+        </div>
+      </section>
+      <section class="section" id="capabilities">
+        <div class="eyebrow">One creative workspace</div>
+        <h2>Made for more than clips.</h2>
+        <p class="section-intro">The ambition is a flexible editing and filmmaking platform that can support different formats and project sizes. These are product directions, not claims that every capability is already released.</p>
+        <div class="grid">
+          <article class="card"><div class="num">01 / EDIT</div><h3>Timeline control</h3><p>Shape sequences with multi-track editing, clip timing and transitions.</p></article>
+          <article class="card"><div class="num">02 / INTELLIGENCE</div><h3>AI-assisted workflows</h3><p>Use AI to help analyze footage and turn creative instructions into an editable plan.</p></article>
+          <article class="card"><div class="num">03 / FINISH</div><h3>Sound, captions and export</h3><p>Bring dialogue, music, captions and final renders into one workflow.</p></article>
+        </div>
+      </section>
+    </main>
+  </div>
+  <section class="statement" id="vision"><div class="wrap"><h2>Create without limits.</h2><p>A new creative platform is taking shape.</p></div></section>
+  <div class="wrap"><footer><span>© <span id="year"></span> JODIVK. Working brand identity.</span><span>Built for creators, editors and filmmakers.</span></footer></div>
+  <script>document.getElementById('year').textContent=new Date().getFullYear();</script>
+</body>
+</html>
