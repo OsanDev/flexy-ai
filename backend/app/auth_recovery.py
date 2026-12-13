@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 
 from . import storage
 from .auth_api import (
-    _check_rate_limit, _client_ip, _rate_limit_key, _record_rate_limit_attempt,
+    _check_rate_limit, _client_ip, _csrf_check, _rate_limit_key, _record_rate_limit_attempt,
     current_user,
 )
 
@@ -121,6 +121,7 @@ def _public_frontend_url() -> str:
 
 @router.post("/verification/request")
 def request_email_verification(request: Request, user=Depends(current_user)):
+    _csrf_check(request)
     db = storage.connect()
     try:
         now = int(time.time())
