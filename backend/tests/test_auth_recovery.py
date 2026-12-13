@@ -161,6 +161,7 @@ def test_password_reset_rejects_expired_token(tmp_path, monkeypatch):
     "https://user:password@flexy.example",
     "https://flexy.example?next=https://attacker.example",
     "https://flexy.example#fragment",
+    "https://flexy.example/subpath",
     "https://flexy.example:invalid",
 ])
 def test_public_frontend_url_rejects_invalid_origins(monkeypatch, url):
