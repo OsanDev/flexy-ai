@@ -72,6 +72,16 @@ def test_email_verification_uses_hashed_single_use_token(tmp_path, monkeypatch):
             assert user["email_verified_at"] is not None
 
 
+
+def test_email_verification_request_requires_csrf(tmp_path, monkeypatch):
+    sent = []
+    monkeypatch.setattr("app.auth_recovery._send_email", lambda to, subject, body: sent.append(body))
+    with _client(tmp_path, monkeypatch) as client:
+        assert _register(client).status_code == 201
+        response = client.post("/api/auth/verification/request", headers=ORIGIN)
+        assert response.status_code == 403
+        assert sent == []
+
 def test_password_reset_is_generic_and_revokes_existing_sessions(tmp_path, monkeypatch):
     sent = []
     monkeypatch.setattr("app.auth_recovery._send_email", lambda to, subject, body: sent.append((to, subject, body)))
