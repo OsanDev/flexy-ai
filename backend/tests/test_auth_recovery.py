@@ -42,6 +42,9 @@ def test_email_verification_uses_hashed_single_use_token(tmp_path, monkeypatch):
     monkeypatch.setattr("app.auth_recovery._send_email", lambda to, subject, body: sent.append((to, subject, body)))
     with _client(tmp_path, monkeypatch) as client:
         assert _register(client).status_code == 201
+        initial_me = client.get("/api/auth/me")
+        assert initial_me.status_code == 200
+        assert initial_me.json()["email_verified"] is False
         response = client.post("/api/auth/verification/request", headers={
             **ORIGIN, "x-csrf-token": client.cookies["flexy_csrf"]
         })
@@ -59,6 +62,9 @@ def test_email_verification_uses_hashed_single_use_token(tmp_path, monkeypatch):
         verified = client.post("/api/auth/verification/confirm", json={"token": token})
         assert verified.status_code == 200
         assert verified.json() == {"verified": True}
+        refreshed_me = client.get("/api/auth/me")
+        assert refreshed_me.status_code == 200
+        assert refreshed_me.json()["email_verified"] is True
         reused = client.post("/api/auth/verification/confirm", json={"token": token})
         assert reused.status_code == 400
         with storage.connect() as db:
