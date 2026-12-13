@@ -1,8 +1,11 @@
 import re
 
+import pytest
+
 from fastapi.testclient import TestClient
 
 from app import storage
+from app.auth_recovery import _public_frontend_url
 from app.main import app
 
 
@@ -150,3 +153,22 @@ def test_password_reset_rejects_expired_token(tmp_path, monkeypatch):
             "token": token, "password": "a-different-secure-password"
         })
         assert response.status_code == 400
+
+
+@pytest.mark.parametrize("url", [
+    "http://flexy.example",
+    "https:///missing-host",
+    "https://user:password@flexy.example",
+    "https://flexy.example?next=https://attacker.example",
+    "https://flexy.example#fragment",
+    "https://flexy.example:invalid",
+])
+def test_public_frontend_url_rejects_invalid_origins(monkeypatch, url):
+    monkeypatch.setenv("FLEXY_PUBLIC_URL", url)
+    with pytest.raises(RuntimeError):
+        _public_frontend_url()
+
+
+def test_public_frontend_url_accepts_https_origin(monkeypatch):
+    monkeypatch.setenv("FLEXY_PUBLIC_URL", "https://flexy.example")
+    assert _public_frontend_url() == "https://flexy.example"
