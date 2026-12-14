@@ -107,7 +107,7 @@ jobs:
       - name: Validate rendered production NGINX TLS configuration and reject unsafe hosts
         run: |
           docker run --rm \
-            -e FLEXY_BACKEND_HOST=backend.example.com \
+            -e FLEXY_BACKEND_HOST=localhost \
             -e FLEXY_TRUSTED_PROXY_SECRET=ci-only-test-secret-not-for-production \
             --entrypoint /docker-entrypoint.sh flexy-ai-frontend:latest nginx -t
           if docker run --rm \
