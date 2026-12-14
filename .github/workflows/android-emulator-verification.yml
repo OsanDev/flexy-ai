@@ -17,6 +17,7 @@ on:
       - "mobile/**"
       - "android/**"
       - "integration/**"
+      - "feature/**"
   workflow_dispatch:
 
 permissions:
