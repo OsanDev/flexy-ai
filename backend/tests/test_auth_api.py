@@ -13,6 +13,8 @@ def _client(tmp_path, monkeypatch):
     monkeypatch.setattr(storage, "RENDER_DIR", data_dir / "renders")
     storage.init_db()
     monkeypatch.setenv("FLEXY_COOKIE_SECURE", "false")
+    monkeypatch.setenv("FLEXY_ENV", "test")
+    monkeypatch.setenv("FLEXY_TEST_AUTO_VERIFY_EMAIL", "false")
     monkeypatch.setenv("FLEXY_PUBLIC_APP_URL", "https://app.example.test")
     def auto_verify(email, token, purpose):
         if purpose == "verify_email":
