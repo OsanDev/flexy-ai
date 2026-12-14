@@ -8,7 +8,7 @@ test("live browser workflow: register, upload media, edit timeline and download 
   test.setTimeout(120_000);
   const email = `live-e2e-${Date.now()}@example.test`;
   const password = "flexy-live-e2e-password-2026";
-  const source = join(tmpdir(), `flexy-live-source-${Date.now()}.mp4`);
+  const source = join(tmpdir(), `flexy-live-source-${Date.now()}.webm`);
   let uploadedMediaId = "";
   let latestRenderStatus: { status: string; error?: string | null } | null = null;
   let sourceMediaResponse: { status: number; contentType: string | null; contentRange: string | null; disposition: string | null } | null = null;
@@ -16,7 +16,7 @@ test("live browser workflow: register, upload media, edit timeline and download 
   execFileSync("ffmpeg", [
     "-hide_banner", "-loglevel", "error", "-y",
     "-f", "lavfi", "-i", "testsrc2=size=640x360:rate=24:duration=2",
-    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-movflags", "+faststart", source,
+    "-c:v", "libvpx", "-deadline", "realtime", "-cpu-used", "8", "-b:v", "700k", source,
   ], { stdio: "pipe", timeout: 30_000 });
 
   try {
