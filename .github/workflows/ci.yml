@@ -204,6 +204,8 @@ jobs:
           FLEXY_DATA_DIR: /tmp/flexy-live-e2e-data
           FLEXY_CORS_ORIGINS: http://127.0.0.1:4173
           FLEXY_COOKIE_SECURE: "false"
+          FLEXY_ENV: test
+          FLEXY_TEST_AUTO_VERIFY_EMAIL: "true"
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
