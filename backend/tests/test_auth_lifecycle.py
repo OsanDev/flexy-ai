@@ -18,6 +18,8 @@ def _client(tmp_path, monkeypatch):
     monkeypatch.setattr(storage, "MEDIA_DIR", data_dir / "media")
     monkeypatch.setattr(storage, "RENDER_DIR", data_dir / "renders")
     monkeypatch.setenv("FLEXY_COOKIE_SECURE", "false")
+    monkeypatch.setenv("FLEXY_ENV", "test")
+    monkeypatch.setenv("FLEXY_TEST_AUTO_VERIFY_EMAIL", "false")
     monkeypatch.setenv("FLEXY_PUBLIC_APP_URL", "https://app.example.test")
     storage.init_db()
     return TestClient(app)
