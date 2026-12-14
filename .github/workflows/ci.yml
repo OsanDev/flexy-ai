@@ -10,6 +10,7 @@ on:
       - main
       - "build/**"
       - "integration/**"
+      - "feature/**"
   workflow_dispatch:
 
 permissions:
