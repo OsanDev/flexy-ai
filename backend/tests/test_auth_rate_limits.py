@@ -115,7 +115,7 @@ def test_registration_is_throttled_per_client_ip(tmp_path, monkeypatch):
 
 def test_successful_login_clears_identity_failures(tmp_path, monkeypatch):
     with _isolated_client(tmp_path, monkeypatch) as client:
-        assert _register(client, "login-reset@example.test").status_code == 201
+        assert _register(client, "login-reset@example.test").status_code == 202
 
         for _ in range(4):
             assert _login(client, "login-reset@example.test", "incorrect-password").status_code == 401
