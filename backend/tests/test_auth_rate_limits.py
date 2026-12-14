@@ -18,6 +18,8 @@ def _isolated_client(tmp_path, monkeypatch):
     monkeypatch.setattr(storage, "MEDIA_DIR", data_dir / "media")
     monkeypatch.setattr(storage, "RENDER_DIR", data_dir / "renders")
     monkeypatch.setenv("FLEXY_COOKIE_SECURE", "false")
+    monkeypatch.setenv("FLEXY_ENV", "test")
+    monkeypatch.setenv("FLEXY_TEST_AUTO_VERIFY_EMAIL", "false")
     storage.init_db()
     def auto_verify(email, token, purpose):
         if purpose == "verify_email":
