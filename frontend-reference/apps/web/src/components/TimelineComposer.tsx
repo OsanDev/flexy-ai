@@ -1367,7 +1367,7 @@ export function TimelineComposer({ assets, projectId, projectContext = {}, onGra
       </div>
 
       {tab === "video" && <div className="timeline-form">
-        <label>Video / image asset<select value={video.mediaId} onChange={(e) => setVideo({ ...video, mediaId: e.target.value })}><option value="">Choose imported media</option>{assets.filter((a) => a.mime_type.startsWith("video/") || a.mime_type.startsWith("image/")).map((a) => <option key={a.id} value={a.id}>{a.filename}</option>)}</select></label>
+        <label>Video / image asset<select value={video.mediaId} onChange={(e) => { const mediaId = e.target.value; const asset = assets.find((item) => item.id === mediaId); const available = asset?.duration == null ? null : Math.max(0, asset.duration - Math.max(0, Number(video.sourceStart) || 0)); const currentDuration = Number(video.duration); setVideo({ ...video, mediaId, ...(available !== null && available > 0 ? { duration: String(Math.min(Number.isFinite(currentDuration) && currentDuration > 0 ? currentDuration : available, available)) } : {}) }); }}><option value="">Choose imported media</option>{assets.filter((a) => a.mime_type.startsWith("video/") || a.mime_type.startsWith("image/")).map((a) => <option key={a.id} value={a.id}>{a.filename}</option>)}</select></label>
         <div className="form-grid">
           <label>Source in (s)<input type="number" min="0" step=".1" value={video.sourceStart} onChange={(e) => setVideo({ ...video, sourceStart: e.target.value })}/></label>
           <label>Duration (s)<input type="number" min=".1" step=".1" value={video.duration} onChange={(e) => setVideo({ ...video, duration: e.target.value })}/></label>
