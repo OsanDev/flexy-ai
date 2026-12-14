@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from app import storage
 from app import auth_api
 from app.main import app
+from app.email_delivery import EmailDeliveryError
 
 
 ORIGIN = {"origin": "http://localhost:5173"}
@@ -152,3 +153,81 @@ def test_verification_and_reset_tokens_expire(tmp_path, monkeypatch):
             db.close()
         expired = client.post("/api/auth/verify-email", json={"token": token}, headers=ORIGIN)
         assert expired.status_code == 400
+
+        # Verify password-reset expiry independently from email-verification expiry.
+        assert _register(client, "reset-expiry@example.test").status_code == 202
+        verify_token = _token(sent[-1])
+        assert client.post(
+            "/api/auth/verify-email", json={"token": verify_token}, headers=ORIGIN
+        ).status_code == 200
+        assert client.post(
+            "/api/auth/forgot-password",
+            json={"email": "reset-expiry@example.test"},
+            headers=ORIGIN,
+        ).status_code == 200
+        reset_token = _token(sent[-1])
+        db = storage.connect()
+        try:
+            db.execute(
+                "UPDATE auth_action_tokens SET expires_at=0 WHERE purpose='reset_password'"
+            )
+            db.commit()
+        finally:
+            db.close()
+        reset_expired = client.post(
+            "/api/auth/reset-password",
+            json={"token": reset_token, "password": "a-new-secure-password"},
+            headers=ORIGIN,
+        )
+        assert reset_expired.status_code == 400
+
+
+def test_resend_verification_is_rate_limited_and_non_enumerating(tmp_path, monkeypatch):
+    sent = _capture_mail(monkeypatch)
+    with _client(tmp_path, monkeypatch) as client:
+        assert _register(client, "resend@example.test").status_code == 202
+        first = client.post(
+            "/api/auth/resend-verification",
+            json={"email": "resend@example.test"},
+            headers=ORIGIN,
+        )
+        assert first.status_code == 200
+        assert len(sent) == 2
+        unknown = client.post(
+            "/api/auth/resend-verification",
+            json={"email": "missing@example.test"},
+            headers=ORIGIN,
+        )
+        assert unknown.status_code == 200
+        assert unknown.json() == first.json()
+        for _ in range(2):
+            response = client.post(
+                "/api/auth/resend-verification",
+                json={"email": "resend@example.test"},
+                headers=ORIGIN,
+            )
+            assert response.status_code == 200
+        blocked = client.post(
+            "/api/auth/resend-verification",
+            json={"email": "resend@example.test"},
+            headers=ORIGIN,
+        )
+        assert blocked.status_code == 429
+
+
+def test_password_reset_request_hides_email_delivery_failure(tmp_path, monkeypatch):
+    def fail_delivery(**_kwargs):
+        raise EmailDeliveryError("provider unavailable")
+
+    monkeypatch.setattr(auth_api, "send_transactional_email", fail_delivery)
+    with _client(tmp_path, monkeypatch) as client:
+        assert _register(client, "delivery-failure@example.test").status_code == 503
+        response = client.post(
+            "/api/auth/forgot-password",
+            json={"email": "delivery-failure@example.test"},
+            headers=ORIGIN,
+        )
+        assert response.status_code == 200
+        assert response.json() == {
+            "message": "If an active account exists, password reset instructions will be sent."
+        }
