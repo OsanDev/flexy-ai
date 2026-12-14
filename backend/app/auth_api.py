@@ -188,7 +188,7 @@ def register(payload: Credentials, request: Request, response: Response):
     finally:
         db.close()
     _issue(response, token)
-    return {"id": user.id, "email": user.email}
+    return {"id": user.id, "email": user.email, "email_verified": user.email_verified_at is not None}
 
 
 @router.post("/login")
@@ -219,12 +219,12 @@ def login(payload: Credentials, request: Request, response: Response):
     finally:
         db.close()
     _issue(response, token)
-    return {"id": user.id, "email": user.email}
+    return {"id": user.id, "email": user.email, "email_verified": user.email_verified_at is not None}
 
 
 @router.get("/me")
 def me(user=Depends(current_user)):
-    return {"id": user.id, "email": user.email}
+    return {"id": user.id, "email": user.email, "email_verified": user.email_verified_at is not None}
 
 @router.post("/logout")
 def logout(request: Request, response: Response):

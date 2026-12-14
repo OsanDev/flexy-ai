@@ -6,6 +6,7 @@ import { ProjectDashboard } from "./components/ProjectDashboard";
 import type { MediaAsset } from "./lib/mediaApi";
 import { projectApi } from "./lib/projectApi";
 import type { TimelineDocument } from "./lib/timelineGraph";
+import { AuthRecovery } from "./components/AuthRecovery";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
 const DEFAULT_GRAPH = {
@@ -17,7 +18,7 @@ const DEFAULT_GRAPH = {
 
 function cookieValue(name: string): string | null {
   const prefix = `${name}=`;
-  const item = document.cookie.split("; ").find((part) => part.startsWith(prefix));
+  const item = document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(prefix));
   return item ? decodeURIComponent(item.slice(prefix.length)) : null;
 }
 
@@ -78,13 +79,14 @@ async function authRequest(path: string, email: string, password: string) {
       : undefined;
     throw new Error(readableApiError(detail, `Authentication failed (${response.status}).`));
   }
-  return payload as { id: string; email: string };
+  return payload as { id: string; email: string; email_verified?: boolean };
 }
 
 export default function App() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [signedIn, setSignedIn] = useState(false);
+  const [emailVerified, setEmailVerified] = useState(false);
   const [authChecking, setAuthChecking] = useState(true);
   const [authUnavailable, setAuthUnavailable] = useState(false);
   const [authRetry, setAuthRetry] = useState(0);
@@ -134,13 +136,14 @@ export default function App() {
             : undefined;
           throw new Error(readableApiError(detail, `Session check failed (${response.status}).`));
         }
-        return payload as { id: string; email: string };
+        return payload as { id: string; email: string; email_verified?: boolean };
       })
       .then((session) => {
         if (cancelled) return;
         if (session?.email) {
           setAccount(session.email);
           setAccountId(session.id);
+          setEmailVerified(Boolean(session.email_verified));
           setSignedIn(true);
         }
       })
@@ -166,6 +169,7 @@ export default function App() {
       });
       if (!response.ok) throw new Error(`Sign out failed (${response.status}).`);
       setSignedIn(false);
+      setEmailVerified(false);
       setAccount("");
       setAccountId("");
       setProjectLoaded(false);
@@ -184,6 +188,7 @@ export default function App() {
       const result = await authRequest(mode, email, password);
       setAccount(result.email);
       setAccountId(result.id);
+      setEmailVerified(Boolean(result.email_verified));
       setSignedIn(true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not authenticate.");
@@ -388,9 +393,11 @@ export default function App() {
           </form>
           {error && <p className="error" role="alert">{error}</p>}
           <p className="hint">Use the backend API configured in <code>VITE_API_BASE_URL</code>. The API must allow this page's origin.</p>
+          <AuthRecovery />
         </section>
       ) : (
         <section className="workspace">
+          <AuthRecovery signedIn emailVerified={emailVerified} onVerified={() => setEmailVerified(true)} />
           <div className="session-row">
             <div><p className="eyebrow">SIGNED IN AS</p><strong>{account}</strong></div>
             <button className="secondary" onClick={() => void signOut()}>Sign out</button>
