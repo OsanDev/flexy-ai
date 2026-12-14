@@ -54,6 +54,9 @@ jobs:
 
       - name: Run backend suite, including real MP4 export
         working-directory: backend
+        env:
+          FLEXY_ENV: test
+          FLEXY_TEST_AUTO_VERIFY_EMAIL: "true"
         run: python -m pytest -q -rs
 
   frontend:
@@ -125,7 +128,7 @@ jobs:
             -H 'Content-Type: application/json' \
             --data '{"email":"proxy-smoke@example.test","password":"Flexy-Proxy-Smoke-2026!"}' \
             http://127.0.0.1:8080/api/auth/register)"
-          test "$register_status" = "202"
+          test "$register_status" = "201"
 
           csrf_token="$(awk '$6 == "flexy_csrf" { print $7 }' /tmp/flexy-cookies.txt | tail -n 1)"
           test -n "$csrf_token"
