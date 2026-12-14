@@ -56,6 +56,25 @@ test("live browser workflow: register, upload media, edit timeline and download 
     await expect(page.locator(".track-clip.video")).toHaveCount(1, { timeout: 20_000 });
     await expect(page.getByText("All changes saved")).toBeVisible({ timeout: 20_000 });
 
+    // Exercise real timeline edits through the same review-and-apply flow used by the editor.
+    await expect(page.getByRole("region", { name: "Timeline playback preview" })).toBeVisible();
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Pause", exact: true }).click();
+    await expect(page.getByLabel("Preview seek")).toBeVisible();
+
+    await page.getByLabel("Editing command").fill("trim first 0.25 seconds then move clip 1 to 0.5 seconds");
+    await page.getByRole("button", { name: "Create edit plan" }).click();
+    await expect(page.getByText("Prepared 2 ordered step(s) with 2 edit(s).")).toBeVisible();
+    await page.getByRole("button", { name: "Apply edits" }).click();
+    await expect(page.getByText("All changes saved")).toBeVisible({ timeout: 20_000 });
+    await page.locator("details.graph-preview").locator("summary").click();
+    const generatedGraph = await page.locator("details.graph-preview pre").innerText();
+    const editedClip = JSON.parse(generatedGraph).clips[0] as { source_start: number; duration: number; timeline_start: number };
+    expect(editedClip.source_start).toBeCloseTo(0.25, 2);
+    expect(editedClip.duration).toBeCloseTo(1.75, 2);
+    expect(editedClip.timeline_start).toBeCloseTo(0.5, 2);
+
     await expect.poll(() => uploadedMediaId).not.toBe("");
     await page.getByRole("button", { name: "Advanced JSON" }).click();
     await page.getByLabel("Render graph (JSON)").fill(JSON.stringify({
