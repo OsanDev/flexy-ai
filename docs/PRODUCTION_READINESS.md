@@ -5,10 +5,10 @@
 ## Latest automated baseline
 
 - Branch: `feature/production-editor-shell`
-- Commit: `290e6300b212b5f1ca78df5a059cdd553b6f68e5` (PR #36, still draft and unmerged).
-- Full CI: [run 49300347475](https://github.com/OsanDev/flexy-ai/actions/runs/49300347475) — backend tests and MP4 smoke tests, frontend typecheck/timeline tests/production build, Playwright browser workflow, and Docker Compose/reverse-proxy integration all passed.
-- Android emulator: [run 49300347455](https://github.com/OsanDev/flexy-ai/actions/runs/49300347455) — Android debug build, emulator installation and launch checks passed.
-- A second Android run for the same commit, [49300330636](https://github.com/OsanDev/flexy-ai/actions/runs/49300330636), also completed successfully.
+- Latest branch commit: `282245d1d52055404133026ced48c3b62c65a4ee` (documentation-only; PR #36 remains draft and unmerged). Application source baseline: `290e6300b212b5f1ca78df5a059cdd553b6f68e5`.
+- Full CI: [run 49304221117](https://github.com/OsanDev/flexy-ai/actions/runs/49304221117) — all four jobs passed on the latest documentation commit: backend tests and MP4 smoke tests, frontend typecheck/timeline tests/production build, Playwright browser workflow, and Docker Compose/reverse-proxy integration. Earlier application-source baseline: [run 49300347475](https://github.com/OsanDev/flexy-ai/actions/runs/49300347475), also passed.
+- Android emulator: [run 49304220785](https://github.com/OsanDev/flexy-ai/actions/runs/49304220785) — debug build, emulator installation and launch passed on the latest branch commit.
+- Second Android emulator run: [49304206056](https://github.com/OsanDev/flexy-ai/actions/runs/49304206056) — also passed. Earlier source-baseline run [49300347455](https://github.com/OsanDev/flexy-ai/actions/runs/49300347455) passed as well.
 
 These results establish automated build, backend/media, browser workflow, Docker integration, and emulator coverage. They do not establish physical-device acceptance, production deployment readiness, release signing, or live third-party AI/email provider operation.
 
