@@ -48,7 +48,6 @@ def test_login_rejects_wrong_password_and_accepts_correct_password(tmp_path, mon
     created = client.post("/api/auth/register", json=credentials, headers=_origin())
     assert created.status_code == 202
 
-    client.post("/api/auth/logout", headers={**_origin(), "x-csrf-token": client.cookies["flexy_csrf"]})
     rejected = client.post(
         "/api/auth/login",
         json={"email": credentials["email"], "password": "incorrect-password"},
