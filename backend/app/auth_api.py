@@ -273,8 +273,9 @@ def resend_verification(payload: EmailPayload, request: Request):
     if token and target_email:
         try:
             _send_account_action(target_email, token, "verify_email")
-        except EmailDeliveryError as exc:
-            raise HTTPException(503, "Verification email could not be sent. Try again later.") from exc
+        except EmailDeliveryError:
+            # Keep the response identical for existing and unknown addresses.
+            pass
     return {"message": "If the account exists and needs verification, an email will be sent."}
 
 
