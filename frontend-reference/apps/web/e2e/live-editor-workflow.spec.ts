@@ -86,7 +86,7 @@ test("live browser workflow: register, upload media, edit timeline and download 
     await page.getByRole("button", { name: "Pause", exact: true }).click();
     await expect(page.getByLabel("Preview seek")).toBeVisible();
 
-    await page.getByLabel("Editing command").fill("trim first 0.25 seconds then move clip 1 to 0.5 seconds");
+    await page.getByRole("textbox", { name: "Editing command" }).fill("trim first 0.25 seconds then move clip 1 to 0.5 seconds");
     await page.getByRole("button", { name: "Create edit plan" }).click();
     await expect(page.getByText("Prepared 2 ordered step(s) with 2 edit(s).")).toBeVisible();
     await page.getByRole("button", { name: "Apply edits" }).click();
