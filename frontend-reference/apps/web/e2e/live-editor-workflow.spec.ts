@@ -11,6 +11,7 @@ test("live browser workflow: register, upload media, edit timeline and download 
   const source = join(tmpdir(), `flexy-live-source-${Date.now()}.mp4`);
   let uploadedMediaId = "";
   let latestRenderStatus: { status: string; error?: string | null } | null = null;
+  let sourceMediaResponse: { status: number; contentType: string | null; contentRange: string | null; disposition: string | null } | null = null;
 
   execFileSync("ffmpeg", [
     "-hide_banner", "-loglevel", "error", "-y",
@@ -20,6 +21,10 @@ test("live browser workflow: register, upload media, edit timeline and download 
 
   try {
     page.on("response", async (response) => {
+      if (response.request().method() === "GET" && new URL(response.url()).pathname.startsWith("/api/media/")) {
+        sourceMediaResponse = { status: response.status(), contentType: response.headers()["content-type"] ?? null,
+          contentRange: response.headers()["content-range"] ?? null, disposition: response.headers()["content-disposition"] ?? null };
+      }
       if (response.request().method() === "GET" && new URL(response.url()).pathname.startsWith("/api/renders/") && !new URL(response.url()).pathname.endsWith("/download")) {
         latestRenderStatus = await response.json().catch(() => null) as { status: string; error?: string | null } | null;
       }
@@ -63,7 +68,15 @@ test("live browser workflow: register, upload media, edit timeline and download 
     await expect.poll(() => previewVideo.evaluate((element) => (element as HTMLVideoElement).readyState), {
       message: "Uploaded preview video must reach HAVE_CURRENT_DATA before playback is tested",
       timeout: 15_000,
-    }).toBeGreaterThanOrEqual(2);
+    }).toBeGreaterThanOrEqual(2).catch(async (cause) => {
+      const mediaState = await previewVideo.evaluate((element) => {
+        const video = element as HTMLVideoElement;
+        return { readyState: video.readyState, networkState: video.networkState, errorCode: video.error?.code ?? null,
+          errorMessage: video.error?.message ?? null, currentSrc: video.currentSrc, src: video.src,
+          videoWidth: video.videoWidth, videoHeight: video.videoHeight, duration: video.duration };
+      });
+      throw new Error(`Preview media diagnostics: ${JSON.stringify({ mediaState, sourceMediaResponse })}. Original assertion: ${String(cause)}`);
+    });
     await page.getByRole("button", { name: "Play", exact: true }).click();
     await expect.poll(async () => previewVideo.evaluate((element) => {
       const video = element as HTMLVideoElement;
