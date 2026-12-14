@@ -78,7 +78,7 @@ async function authRequest(path: string, email: string, password: string) {
       : undefined;
     throw new Error(readableApiError(detail, `Authentication failed (${response.status}).`));
   }
-  return payload as { id: string; email: string };
+  return payload as { id: string; email: string; verification_required?: boolean };
 }
 
 export default function App() {
@@ -235,7 +235,7 @@ export default function App() {
     setAuthNotice("");
     try {
       const result = await authRequest(mode, email, password);
-      if (mode === "register") {
+      if (mode === "register" && result.verification_required !== false) {
         setAuthNotice("Account created. Check your email for the verification link before signing in.");
         return;
       }
