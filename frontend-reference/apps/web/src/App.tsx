@@ -118,7 +118,7 @@ export default function App() {
   const [graphMode, setGraphMode] = useState<"timeline" | "json">("timeline");
   const [error, setError] = useState("");
   const [authNotice, setAuthNotice] = useState("");
-  const [resetToken, setResetToken] = useState(() => new URLSearchParams(window.location.search).get("token") || "");
+  const [resetToken, setResetToken] = useState(() => window.location.pathname === "/reset-password" ? (new URLSearchParams(window.location.search).get("token") || "") : "");
   const [resetPassword, setResetPassword] = useState("");
 
   // Process one-time account links delivered by the transactional email provider.
@@ -133,7 +133,7 @@ export default function App() {
     }).then(async (response) => {
       const payload: unknown = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(readableApiError(payload, "Email verification failed."));
-      if (!cancelled) setAuthNotice("Email verified. You can now sign in.");
+      if (!cancelled) { setAuthNotice("Email verified. You can now sign in."); window.history.replaceState({}, "", "/"); }
     }).catch((cause) => {
       if (!cancelled) setError(cause instanceof Error ? cause.message : "Email verification failed.");
     });
