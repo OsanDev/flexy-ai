@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
-function csrfToken(): string | null { const item=document.cookie.split("; ").find((part)=>part.startsWith("flexy_csrf=")); return item ? decodeURIComponent(item.slice("flexy_csrf=".length)) : null; }
+function csrfToken(): string | null { const item=document.cookie.split(";").map((part)=>part.trim()).find((part)=>part.startsWith("flexy_csrf=")); return item ? decodeURIComponent(item.slice("flexy_csrf=".length)) : null; }
 async function post(path:string, body:Record<string,string>, authenticated=false) {
  const headers:Record<string,string>={"Content-Type":"application/json"};
  if(authenticated){let csrf=csrfToken(); if(!csrf){const csrfResponse=await fetch(API_BASE+"/api/auth/csrf",{credentials:"include"}); const csrfPayload=await csrfResponse.json().catch(()=>({})) as {csrf_token?:string}; if(!csrfResponse.ok||!csrfPayload.csrf_token) throw new Error("Could not obtain a session security token."); csrf=csrfPayload.csrf_token;} headers["X-CSRF-Token"]=csrf;}
