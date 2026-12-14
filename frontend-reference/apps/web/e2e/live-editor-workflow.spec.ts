@@ -58,7 +58,17 @@ test("live browser workflow: register, upload media, edit timeline and download 
 
     // Exercise real timeline edits through the same review-and-apply flow used by the editor.
     await expect(page.getByRole("region", { name: "Timeline playback preview" })).toBeVisible();
+    const previewVideo = page.locator(".playback-preview video");
+    await expect(previewVideo).toBeVisible();
+    await expect.poll(() => previewVideo.evaluate((element) => (element as HTMLVideoElement).readyState), {
+      message: "Uploaded preview video must reach HAVE_CURRENT_DATA before playback is tested",
+      timeout: 15_000,
+    }).toBeGreaterThanOrEqual(2);
     await page.getByRole("button", { name: "Play", exact: true }).click();
+    await expect.poll(async () => previewVideo.evaluate((element) => {
+      const video = element as HTMLVideoElement;
+      return { paused: video.paused, readyState: video.readyState, error: video.error?.message ?? null, currentSrc: video.currentSrc };
+    }), { message: "Preview video did not enter active playback", timeout: 8_000 }).toMatchObject({ paused: false });
     await expect(page.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
     await page.getByRole("button", { name: "Pause", exact: true }).click();
     await expect(page.getByLabel("Preview seek")).toBeVisible();
