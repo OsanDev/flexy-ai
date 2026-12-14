@@ -233,6 +233,7 @@ def register(payload: Credentials, request: Request, response: Response):
         db.close()
     if session_token:
         _issue(response, session_token)
+        response.status_code = 201
         return {"id": user.id, "email": user.email, "verification_required": False}
     try:
         _send_account_action(user.email, token, "verify_email")
