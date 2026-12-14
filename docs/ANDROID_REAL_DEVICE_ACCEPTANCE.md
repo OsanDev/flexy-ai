@@ -4,15 +4,15 @@ This checklist is the final functional gate before calling the Android app relea
 
 ## Build under test
 
-- Branch: `integration/release-candidate`
-- Source commit: `190ebaabf825641b566915f757f6ca0b6fa96761`
-- Workflow run: https://github.com/OsanDev/flexy-ai/actions/runs/48961426879
-- Artifact: `flexy-ai-android-debug` (artifact ID `16610982907`)
-- Artifact download: https://github.com/OsanDev/flexy-ai/actions/runs/48961426879/artifacts/16610982907
-- Artifact expiry: 2026-12-26
-- SHA-256: `4cdd8f9d89bcb8dcde47d00cb2a06d16c4828fc16018270a55a3e6bf918546fd`
+- Branch: `feature/production-editor-shell`
+- Source commit: `c7183f63909a62e9281c2e88b9c14cd3f4ed5eb8`
+- Workflow run: https://github.com/OsanDev/flexy-ai/actions/runs/49251360004
+- Artifact: `flexy-ai-android-debug` (artifact ID `16733058853`)
+- Artifact download: https://github.com/OsanDev/flexy-ai/actions/runs/49251360004/artifacts/16733058853
+- Artifact expiry: 2026-12-28
 - Package ID: `com.flexyai.editor`
 - Build type: debug APK (not a Play Store release)
+- Emulator evidence: build, install, launch, and sign-in-screen detection passed in the cited workflow. This is not physical-device evidence.
 
 ## Test on a physical Android device
 
