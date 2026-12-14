@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - "build/**"
+      - "feature/**"
   pull_request:
     branches:
       - main
