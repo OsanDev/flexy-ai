@@ -18,7 +18,7 @@ const DEFAULT_GRAPH = {
 
 function cookieValue(name: string): string | null {
   const prefix = `${name}=`;
-  const item = document.cookie.split("; ").find((part) => part.startsWith(prefix));
+  const item = document.cookie.split(";").map((part) => part.trim()).find((part) => part.startsWith(prefix));
   return item ? decodeURIComponent(item.slice(prefix.length)) : null;
 }
 
