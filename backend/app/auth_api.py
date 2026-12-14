@@ -5,6 +5,8 @@ from pydantic import BaseModel, Field
 from . import storage
 from .auth_core import (AuthError, InvalidCredentials, authenticate, create_session,
                         create_user, resolve_session, revoke_session)
+from .auth_tokens import issue_action_token, consume_email_verification, consume_password_reset
+from .email_delivery import EmailDeliveryError, send_transactional_email
 
 router = APIRouter(prefix="/api/auth", tags=["authentication"])
 COOKIE = "flexy_session"
@@ -15,6 +17,9 @@ LOGIN_MAX_ATTEMPTS_PER_IDENTITY = 5
 LOGIN_MAX_ATTEMPTS_PER_IP = 20
 REGISTER_WINDOW_SECONDS = 60 * 60
 REGISTER_MAX_ATTEMPTS_PER_IP = 10
+ACTION_WINDOW_SECONDS = 60 * 60
+ACTION_MAX_ATTEMPTS_PER_IP = 10
+ACTION_MAX_ATTEMPTS_PER_IDENTITY = 3
 
 
 def _trusted_client_ip(request: Request) -> str:
@@ -103,6 +108,34 @@ class Credentials(BaseModel):
     email: str = Field(min_length=3, max_length=254)
     password: str = Field(min_length=12, max_length=1024)
 
+class EmailPayload(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+
+class ActionTokenPayload(BaseModel):
+    token: str = Field(min_length=20, max_length=256)
+
+class PasswordResetPayload(ActionTokenPayload):
+    password: str = Field(min_length=12, max_length=1024)
+
+def _send_account_action(email: str, token: str, purpose: str) -> None:
+    base = os.getenv("FLEXY_PUBLIC_APP_URL", "").strip().rstrip("/")
+    if not base.startswith("https://"):
+        raise EmailDeliveryError("FLEXY_PUBLIC_APP_URL must be configured as an HTTPS URL.")
+    route = "verify" if purpose == "verify_email" else "reset-password"
+    link = f"{base}/{route}?token={token}"
+    subject = "Verify your JODIVK email" if purpose == "verify_email" else "Reset your JODIVK password"
+    action = "verify your email address" if purpose == "verify_email" else "reset your password"
+    send_transactional_email(to=email, subject=subject, text=f"Use this link to {action}: {link}\nThis link expires soon and can only be used once. If you did not request this, ignore this email.")
+
+def _action_rate_limit(db, request: Request, email: str, now: int) -> None:
+    ip = _client_ip(request)
+    ip_key = _rate_limit_key("account-action-ip", ip)
+    identity_key = _rate_limit_key("account-action-identity", f"{ip}\\0{email.strip().casefold()}")
+    _check_rate_limit(db, ip_key, now, ACTION_WINDOW_SECONDS)
+    _check_rate_limit(db, identity_key, now, ACTION_WINDOW_SECONDS)
+    _record_rate_limit_attempt(db, ip_key, now, ACTION_MAX_ATTEMPTS_PER_IP, ACTION_WINDOW_SECONDS)
+    _record_rate_limit_attempt(db, identity_key, now, ACTION_MAX_ATTEMPTS_PER_IDENTITY, ACTION_WINDOW_SECONDS)
+
 def _origins():
     raw = os.getenv("FLEXY_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
     return {v.strip().rstrip("/") for v in raw.split(",") if v.strip()} | {"https://localhost"}
@@ -168,8 +201,8 @@ def csrf_token(request: Request, response: Response):
                             secure=secure, samesite=same_site, path="/")
     return {"csrf_token": token}
 
-@router.post("/register", status_code=201)
-def register(payload: Credentials, request: Request, response: Response):
+@router.post("/register", status_code=202)
+def register(payload: Credentials, request: Request):
     _origin_check(request)
     db = storage.connect()
     try:
@@ -180,15 +213,95 @@ def register(payload: Credentials, request: Request, response: Response):
             db, registration_key, now, REGISTER_MAX_ATTEMPTS_PER_IP, REGISTER_WINDOW_SECONDS
         )
         user = create_user(db, payload.email, payload.password)
-        token, _ = create_session(db, user.id)
+        token, _ = issue_action_token(db, user.id, "verify_email", now=now)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     except AuthError as exc:
         raise HTTPException(409, "An account with that email already exists.") from exc
     finally:
         db.close()
-    _issue(response, token)
-    return {"id": user.id, "email": user.email}
+    try:
+        _send_account_action(user.email, token, "verify_email")
+    except EmailDeliveryError as exc:
+        raise HTTPException(503, "Account created, but verification email could not be sent. Configure email delivery or try resend later.") from exc
+    return {"id": user.id, "email": user.email, "verification_required": True}
+
+
+@router.post("/verify-email")
+def verify_email(payload: ActionTokenPayload, request: Request):
+    _origin_check(request)
+    db = storage.connect()
+    try:
+        verified = consume_email_verification(db, payload.token)
+    finally:
+        db.close()
+    if not verified:
+        raise HTTPException(400, "Verification link is invalid, expired, or already used.")
+    return {"verified": True}
+
+
+@router.post("/resend-verification")
+def resend_verification(payload: EmailPayload, request: Request):
+    _origin_check(request)
+    email = payload.email.strip().casefold()
+    db = storage.connect()
+    token = None
+    target_email = None
+    try:
+        now = int(time.time())
+        _action_rate_limit(db, request, email, now)
+        user = db.execute("SELECT id,email,email_verified_at FROM users WHERE email=?", (email,)).fetchone()
+        if user and not user["email_verified_at"]:
+            token, _ = issue_action_token(db, user["id"], "verify_email", now=now)
+            target_email = user["email"]
+    finally:
+        db.close()
+    if token and target_email:
+        try:
+            _send_account_action(target_email, token, "verify_email")
+        except EmailDeliveryError as exc:
+            raise HTTPException(503, "Verification email could not be sent. Try again later.") from exc
+    return {"message": "If the account exists and needs verification, an email will be sent."}
+
+
+@router.post("/forgot-password")
+def forgot_password(payload: EmailPayload, request: Request):
+    _origin_check(request)
+    email = payload.email.strip().casefold()
+    db = storage.connect()
+    token = None
+    target_email = None
+    try:
+        now = int(time.time())
+        _action_rate_limit(db, request, email, now)
+        user = db.execute("SELECT id,email,is_active FROM users WHERE email=?", (email,)).fetchone()
+        if user and user["is_active"]:
+            token, _ = issue_action_token(db, user["id"], "reset_password", now=now)
+            target_email = user["email"]
+    finally:
+        db.close()
+    if token and target_email:
+        try:
+            _send_account_action(target_email, token, "reset_password")
+        except EmailDeliveryError:
+            pass
+    return {"message": "If an active account exists, password reset instructions will be sent."}
+
+
+@router.post("/reset-password")
+def reset_password(payload: PasswordResetPayload, request: Request):
+    _origin_check(request)
+    db = storage.connect()
+    try:
+        try:
+            changed = consume_password_reset(db, payload.token, payload.password)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+    finally:
+        db.close()
+    if not changed:
+        raise HTTPException(400, "Reset link is invalid, expired, or already used.")
+    return {"password_reset": True}
 
 
 @router.post("/login")
@@ -214,6 +327,9 @@ def login(payload: Credentials, request: Request, response: Response):
                 db, ip_key, now, LOGIN_MAX_ATTEMPTS_PER_IP, LOGIN_WINDOW_SECONDS
             )
             raise HTTPException(401, "Invalid email or password.") from exc
+        verified = db.execute("SELECT email_verified_at FROM users WHERE id=?", (user.id,)).fetchone()
+        if not verified or not verified["email_verified_at"]:
+            raise HTTPException(403, "Verify your email address before signing in.")
         _clear_rate_limit(db, identity_key)
         token, _ = create_session(db, user.id)
     finally:
