@@ -26,7 +26,7 @@ def _origin():
     return {"origin": "http://localhost:5173"}
 
 
-def test_register_creates_pending_account_without_authenticated_session(tmp_path, monkeypatch):
+def test_register_does_not_issue_session_cookie(tmp_path, monkeypatch):
     client = _client(tmp_path, monkeypatch)
     response = client.post(
         "/api/auth/register",
@@ -82,7 +82,8 @@ def test_register_rejects_duplicate_email_and_untrusted_origin(tmp_path, monkeyp
 def test_logout_requires_csrf_and_revokes_session(tmp_path, monkeypatch):
     client = _client(tmp_path, monkeypatch)
     credentials = {"email": "editor@example.com", "password": "a-long-secure-password"}
-    assert client.post("/api/auth/register", json=credentials, headers=_origin()).status_code == 201
+    assert client.post("/api/auth/register", json=credentials, headers=_origin()).status_code == 202
+    assert client.post("/api/auth/login", json=credentials, headers=_origin()).status_code == 200
 
     denied = client.post("/api/auth/logout", headers=_origin())
     assert denied.status_code == 403
