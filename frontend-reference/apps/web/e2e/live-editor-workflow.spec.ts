@@ -47,6 +47,15 @@ test("live browser workflow: register, upload media, edit timeline and download 
     await expect(page.locator(".track-clip.video")).toHaveCount(1);
     await expect(page.getByText("All changes saved")).toBeVisible({ timeout: 20_000 });
 
+    // Prove the cloud-saved timeline survives a fresh app load and project reopen.
+    await page.reload();
+    await expect(page.getByText(email)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Open project" })).toBeVisible();
+    await page.getByRole("button", { name: "Open project" }).click();
+    await expect(page.getByText("Project workspace")).toBeVisible();
+    await expect(page.locator(".track-clip.video")).toHaveCount(1, { timeout: 20_000 });
+    await expect(page.getByText("All changes saved")).toBeVisible({ timeout: 20_000 });
+
     await expect.poll(() => uploadedMediaId).not.toBe("");
     await page.getByRole("button", { name: "Advanced JSON" }).click();
     await page.getByLabel("Render graph (JSON)").fill(JSON.stringify({
