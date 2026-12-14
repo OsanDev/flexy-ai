@@ -26,6 +26,8 @@ services:
     restart: unless-stopped
 
   frontend:
+    environment:
+      FLEXY_BACKEND_HOST: "backend"
     build:
       context: ./frontend-reference/apps/web
       args:
