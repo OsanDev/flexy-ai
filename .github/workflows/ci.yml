@@ -104,9 +104,19 @@ jobs:
       - name: Build backend and frontend images
         run: docker compose build
 
-      - name: Validate production NGINX TLS configuration
+      - name: Validate rendered production NGINX TLS configuration and reject unsafe hosts
         run: |
-          docker run --rm --entrypoint nginx flexy-ai-frontend:latest -t
+          docker run --rm \
+            -e FLEXY_BACKEND_HOST=backend.example.com \
+            -e FLEXY_TRUSTED_PROXY_SECRET=ci-only-test-secret-not-for-production \
+            --entrypoint /docker-entrypoint.sh flexy-ai-frontend:latest nginx -t
+          if docker run --rm \
+            -e 'FLEXY_BACKEND_HOST=backend.example.com;return 200' \
+            -e FLEXY_TRUSTED_PROXY_SECRET=ci-only-test-secret-not-for-production \
+            --entrypoint /docker-entrypoint.sh flexy-ai-frontend:latest nginx -t; then
+            echo "Unsafe backend hostname unexpectedly passed validation" >&2
+            exit 1
+          fi
 
       - name: Smoke-test proxied auth, project creation and media upload
         run: |
