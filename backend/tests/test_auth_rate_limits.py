@@ -1,8 +1,9 @@
 from starlette.requests import Request
 from fastapi.testclient import TestClient
 
-from app import storage
+from app import storage, auth_api
 from app.auth_api import _trusted_client_ip
+from app.auth_tokens import consume_email_verification
 from app.main import app
 
 
@@ -18,6 +19,12 @@ def _isolated_client(tmp_path, monkeypatch):
     monkeypatch.setattr(storage, "RENDER_DIR", data_dir / "renders")
     monkeypatch.setenv("FLEXY_COOKIE_SECURE", "false")
     storage.init_db()
+    def auto_verify(email, token, purpose):
+        if purpose == "verify_email":
+            with storage.connect() as db:
+                assert consume_email_verification(db, token)
+    monkeypatch.setattr(auth_api, "_send_account_action", auto_verify)
+    monkeypatch.setenv("FLEXY_PUBLIC_APP_URL", "https://app.example.test")
     return TestClient(app)
 
 
@@ -81,7 +88,7 @@ def test_trusted_proxy_relay_rejects_invalid_client_ip(monkeypatch):
 
 def test_login_throttles_repeated_invalid_credentials(tmp_path, monkeypatch):
     with _isolated_client(tmp_path, monkeypatch) as client:
-        assert _register(client, "login-limit@example.test").status_code == 201
+        assert _register(client, "login-limit@example.test").status_code == 202
 
         for _ in range(5):
             response = _login(client, "login-limit@example.test", "incorrect-password")
