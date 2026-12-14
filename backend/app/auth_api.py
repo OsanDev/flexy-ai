@@ -202,7 +202,7 @@ def csrf_token(request: Request, response: Response):
     return {"csrf_token": token}
 
 @router.post("/register", status_code=202)
-def register(payload: Credentials, request: Request):
+def register(payload: Credentials, request: Request, response: Response):
     _origin_check(request)
     db = storage.connect()
     try:
@@ -213,13 +213,27 @@ def register(payload: Credentials, request: Request):
             db, registration_key, now, REGISTER_MAX_ATTEMPTS_PER_IP, REGISTER_WINDOW_SECONDS
         )
         user = create_user(db, payload.email, payload.password)
-        token, _ = issue_action_token(db, user.id, "verify_email", now=now)
+        test_auto_verify = (
+            os.getenv("FLEXY_ENV", "").strip().lower() == "test"
+            and os.getenv("FLEXY_TEST_AUTO_VERIFY_EMAIL", "").strip().lower() == "true"
+        )
+        if test_auto_verify:
+            db.execute("UPDATE users SET email_verified_at=CURRENT_TIMESTAMP WHERE id=?", (user.id,))
+            db.commit()
+            token = None
+            session_token, _ = create_session(db, user.id)
+        else:
+            token, _ = issue_action_token(db, user.id, "verify_email", now=now)
+            session_token = None
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     except AuthError as exc:
         raise HTTPException(409, "An account with that email already exists.") from exc
     finally:
         db.close()
+    if session_token:
+        _issue(response, session_token)
+        return {"id": user.id, "email": user.email, "verification_required": False}
     try:
         _send_account_action(user.email, token, "verify_email")
     except EmailDeliveryError as exc:
