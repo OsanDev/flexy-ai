@@ -107,7 +107,7 @@ jobs:
         run: |
           set -euo pipefail
           trap 'docker compose down -v' EXIT
-          docker compose up -d
+          FLEXY_ENV=test FLEXY_TEST_AUTO_VERIFY_EMAIL=true docker compose up -d
 
           for attempt in $(seq 1 60); do
             if curl --silent --show-error --fail http://127.0.0.1:8080/api/health > /tmp/flexy-health.json; then
@@ -123,7 +123,7 @@ jobs:
             -H 'Content-Type: application/json' \
             --data '{"email":"proxy-smoke@example.test","password":"Flexy-Proxy-Smoke-2026!"}' \
             http://127.0.0.1:8080/api/auth/register)"
-          test "$register_status" = "201"
+          test "$register_status" = "202"
 
           csrf_token="$(awk '$6 == "flexy_csrf" { print $7 }' /tmp/flexy-cookies.txt | tail -n 1)"
           test -n "$csrf_token"
