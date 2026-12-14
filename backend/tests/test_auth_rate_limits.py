@@ -104,7 +104,7 @@ def test_registration_is_throttled_per_client_ip(tmp_path, monkeypatch):
     with _isolated_client(tmp_path, monkeypatch) as client:
         for index in range(10):
             response = _register(client, f"new-user-{index}@example.test")
-            assert response.status_code == 201
+            assert response.status_code == 202
 
         blocked = _register(client, "eleventh-user@example.test")
         assert blocked.status_code == 429
