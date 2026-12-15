@@ -51,7 +51,7 @@ test("live browser workflow: import video, audio and image assets into a project
       `jodivk-audio-${stamp}.wav`,
       `jodivk-image-${stamp}.png`,
     ]) {
-      const assetCard = page.locator(".asset-grid > article.asset-card").filter({ has: page.locator("strong").filter({ hasText: new RegExp(`^${filename.replace(/[.*+?^${}()|[\\]\\\\]/g, "\\\\const assetCard = page.getByRole("article").filter({ hasText: filename });")}import { expect, test } from "@playwright/test";
+      const assetCard = page.locator(".asset-grid > article.asset-card").filter({ hasText: filename });
 import { execFileSync } from "node:child_process";
 import { unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
