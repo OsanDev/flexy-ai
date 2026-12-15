@@ -63,6 +63,16 @@ jobs:
           cache: pip
           cache-dependency-path: backend/requirements.txt
 
+      - name: Install FFmpeg for isolated Android test backend
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg
+          command -v ffmpeg
+          ffmpeg -version
+          command -v ffprobe
+          ffprobe -version
+
       - name: Start isolated HTTPS test backend
         working-directory: backend
         env:
