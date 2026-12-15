@@ -4,22 +4,22 @@
 
 ## Latest automated baseline
 
-- Branch: `feature/account-security-lifecycle` (stacked account-security work; PR #38 is draft and unmerged). This branch is intended to build on the editor work in PR #36; neither PR is approved for merge or deployment.
-- Full CI: [run 49310152456](https://github.com/OsanDev/flexy-ai/actions/runs/49310152456) — all four jobs passed: backend tests and real MP4 smoke tests, frontend typecheck/production build, Playwright live browser workflow, and Docker Compose/reverse-proxy integration.
-- Android emulator: [run 49310152553](https://github.com/OsanDev/flexy-ai/actions/runs/49310152553) — debug APK build, emulator installation, launch, and artifact upload passed.
-- Earlier editor baseline runs are documented in PR #36. They are not substitutes for the latest branch checks.
+- Branch: `feature/account-security-lifecycle` (PR #38 is draft and unmerged). This branch builds on the editor work in PR #36; neither PR is approved for merge or deployment.
+- Latest full CI: [run 49312358607](https://github.com/OsanDev/flexy-ai/actions/runs/49312358607) — all four jobs passed: backend tests and real MP4 smoke tests, frontend typecheck/production build, Playwright browser workflow, and Docker Compose/reverse-proxy integration.
+- Latest Android emulator: [run 49312358534](https://github.com/OsanDev/flexy-ai/actions/runs/49312358534) — debug APK build, emulator installation, launch, and artifact upload passed.
+- Verified commit: `d5e5ba5c3be338891078e803d7aec76b750b00b6`.
 
-These results establish automated build, backend/media, browser workflow, Docker integration, and emulator coverage. Account lifecycle tests use a mocked email sender; no real Resend delivery was proven. These runs do not establish physical-device acceptance, production deployment readiness, release signing, or live third-party AI/email provider operation.
+These results establish automated build, backend/media, browser workflow, Docker integration, and emulator coverage on the latest checked commit. Account lifecycle tests use a mocked email sender; no real Resend delivery was proven. These runs do not establish physical-device acceptance, production deployment readiness, release signing, or live third-party AI/email provider operation.
 
 ## Release gates
 
 | Gate | Status | Required evidence |
 |---|---|---|
-| Physical Android acceptance | Open | Install on a real supported phone; verify sign-in, import, timeline edits, save/reopen, MP4 export and playback, and sign-out. |
+| Physical Android acceptance | Open; deliberately deferred until automated and release preparation work is complete | Install on a real supported phone; verify sign-in, import, timeline edits, save/reopen, MP4 export and playback, and sign-out. |
 | Release signing | Open | Configure protected signing credentials outside the repository; produce and verify a signed release APK/AAB. Never commit keystores or passwords. |
 | Email verification | Implemented; live delivery open | Registration requires verification before sign-in; hashed, expiring, single-use tokens and resend rate limits are covered by backend tests. Real Resend delivery still needs verified sender/domain and production credentials. |
 | Password recovery | Implemented; live delivery open | Hashed, expiring, single-use reset tokens, non-enumerating responses, rate limits, and revocation of existing sessions are covered by backend tests. Real email delivery remains unverified. |
-| Production proxy configuration | Implemented; production validation open | `FLEXY_BACKEND_HOST` now configures the TLS upstream at runtime and is validated as a DNS hostname before NGINX starts. CI is being expanded to validate the rendered template and reject unsafe values. A real deployment hostname and end-to-end TLS/proxy test are still required. |
+| Production proxy configuration | Implemented; production validation open | `FLEXY_BACKEND_HOST` configures the TLS upstream at runtime and is validated before NGINX starts. Latest CI Docker/reverse-proxy integration passed. A real deployment hostname and end-to-end TLS/proxy test are still required. |
 | Trusted proxy secret | Open | Provision a high-entropy `FLEXY_TRUSTED_PROXY_SECRET` through the deployment secret manager, never source control; verify trusted client-IP relay end to end. |
 | Persistent data backup and restore | Open | Define automated backups for SQLite data and uploaded media/render files, retention, encryption, recovery objectives, and complete restore drills. A persistent volume alone is not a backup. |
 | Production secrets and cookie policy | Open | Verify production secrets are managed outside source control, HTTPS is enforced, secure cookies and exact allowed origins are configured, and no development HTTP settings are used. |
