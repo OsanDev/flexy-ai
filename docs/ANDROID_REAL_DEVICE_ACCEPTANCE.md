@@ -5,12 +5,26 @@ This checklist is the final functional gate before calling the Android app relea
 ## Latest automated build under test
 
 - Branch: `feature/account-security-lifecycle` (PR #38; draft and unmerged).
-- Latest Android emulator workflow: https://github.com/OsanDev/flexy-ai/actions/runs/49529589531 — build, install, launch, and debug artifact upload passed.
-- Latest full CI workflow: https://github.com/OsanDev/flexy-ai/actions/runs/49529589493 — all five jobs passed.
-- Verified commit: `27671a942bce8b22106bf6aa05269e31e84e2b42`.
+- Verified commit: `950f40b205d5124a326eb9ffd115b9880b97724c`.
+- Latest Android emulator workflow: https://github.com/OsanDev/flexy-ai/actions/runs/49548412887 — debug APK build, emulator installation, launch, and artifact upload passed.
+- Latest full CI workflow: https://github.com/OsanDev/flexy-ai/actions/runs/49548412689 — all five jobs passed.
 - Package ID: `com.flexyai.editor`
 - Build type: debug APK (not a signed Play Store release).
-- Emulator evidence: Android debug build, emulator installation and launch checks passed. This is not physical-device evidence.
+- Emulator evidence: Android debug build, emulator installation and launch checks passed. The live Playwright workflow separately verifies browser-based media import, timeline editing, preview, project reopen, and real MP4 export. That full workflow has not yet been automated inside the packaged Android WebView.
+
+## Packaged Android workflow — open
+
+Before physical-device testing, add automated Android WebView coverage for:
+1. Sign in using an isolated test account.
+2. Create or reopen a project.
+3. Import a supported video, audio, and image asset.
+4. Add media to the timeline and make a trim or move edit.
+5. Save, close/reload, and verify the edit persists.
+6. Preview and scrub the media.
+7. Run export preflight, create a render, download the MP4, and verify it is non-empty and decodable.
+8. Sign out and verify protected project/media screens require authentication.
+
+Use only isolated CI test data and test credentials. Do not point emulator automation at production services.
 
 ## Physical-device acceptance — deferred
 
