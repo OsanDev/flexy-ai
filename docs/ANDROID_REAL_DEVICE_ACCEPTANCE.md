@@ -2,22 +2,19 @@
 
 This checklist is the final functional gate before calling the Android app release-ready.
 
-## Build under test
+## Latest automated build under test
 
-- Branch: `integration/release-candidate`
-- Source commit: `190ebaabf825641b566915f757f6ca0b6fa96761`
-- Workflow run: https://github.com/OsanDev/flexy-ai/actions/runs/48961426879
-- Artifact: `flexy-ai-android-debug` (artifact ID `16610982907`)
-- Artifact download: https://github.com/OsanDev/flexy-ai/actions/runs/48961426879/artifacts/16610982907
-- Artifact expiry: 2026-12-26
-- SHA-256: `4cdd8f9d89bcb8dcde47d00cb2a06d16c4828fc16018270a55a3e6bf918546fd`
+- Branch: `feature/production-editor-shell`
+- Application source commit reviewed: `99bdd7466bf2dc5cc5d6660477140e2d077f71b3` (PR #36 head at the 2026-12-15 verification; PR remains draft and unmerged).
+- Android emulator workflow: https://github.com/OsanDev/flexy-ai/actions/runs/49450258598 — build, install, launch, and sign-in screen rendering passed on that exact commit.
 - Package ID: `com.flexyai.editor`
-- Build type: debug APK (not a Play Store release)
+- Build type: debug APK (not a signed Play Store release).
+- Emulator evidence: Android debug build, emulator installation and launch checks passed. This is not physical-device evidence.
 
 ## Test on a physical Android device
 
-1. Download the APK artifact from the workflow run above. GitHub may require you to sign in.
-2. Extract the downloaded artifact ZIP and locate `app-debug.apk`.
+1. Open the Android workflow run and download its APK artifact from the Artifacts section. GitHub may require you to sign in.
+2. Extract the downloaded artifact ZIP and locate the APK.
 3. Install the APK on the Android device. If Android blocks installation, use the device's normal permission flow for installing an app from the browser or file manager you used. Do not disable device security globally.
 4. Launch FLEXY AI.
 5. Register a test account or sign in with an account created for testing.
@@ -46,4 +43,4 @@ Do not include passwords, session cookies, CSRF tokens, API keys, or private med
 - A successful emulator build/install/launch is not proof of physical-device compatibility.
 - This debug APK is not a signed Play Store release artifact.
 - Release signing must use protected CI secrets or a secure local keystore workflow. Never commit keystores or paste signing passwords into chat.
-- A production security, privacy, accessibility, and operational review remains necessary before public release.
+- Production security, privacy, accessibility, and operational review remains necessary before public release.

@@ -363,9 +363,9 @@ export default function App() {
       </nav>
 
       <section className="hero">
-        <p className="eyebrow">VIDEO WORKFLOW TEST ENVIRONMENT</p>
+        <p className="eyebrow">YOUR CREATIVE WORKSPACE</p>
         <h1>From timeline<br/><span>to final cut.</span></h1>
-        <p className="hero-copy">A browser integration lab for importing media, editing a timeline, previewing playback and testing protected exports.</p>
+        <p className="hero-copy">Import your media, shape every cut on the timeline, preview your edit and export your finished video.</p>
       </section>
 
       {authChecking ? (
@@ -448,7 +448,7 @@ export default function App() {
           )}
         </section>
       )}
-      <footer>FLEXY AI · DEVELOPMENT HARNESS · NOT A PRODUCTION EDITOR</footer>
+      <footer>FLEXY AI · YOUR VIDEO EDITING WORKSPACE</footer>
     </main>
   );
 }
