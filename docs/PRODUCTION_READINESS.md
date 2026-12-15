@@ -1,20 +1,23 @@
 # FLEXY AI Production Readiness
 
-**Status: Not approved for public production release.** Account verification and password recovery are implemented on `feature/account-security-lifecycle` and pass automated tests. Resend rate-limit, reset-token expiry, and provider-failure behavior have additional regression tests in the current change set. Real provider delivery, physical-device acceptance, signed release, and operational gates remain open.
+**Status: Not approved for public production release.** Account verification and password recovery are implemented on `feature/account-security-lifecycle` and pass automated tests. Real provider delivery, physical-device acceptance, signed release, and operational gates remain open.
 
 ## Latest automated baseline
 
-- Branch: `feature/account-security-lifecycle` (PR #38 is draft and unmerged). This branch builds on the editor work in PR #36; neither PR is approved for merge or deployment.
-- Latest full CI: [run 49529589493](https://github.com/OsanDev/flexy-ai/actions/runs/49529589493) — all five jobs passed: frontend typecheck/timeline tests/production build, backend tests and real MP4 smoke tests, Playwright browser workflow, Docker Compose/reverse-proxy integration, and frontend/backend dependency vulnerability audits.
-- Latest Android emulator: [run 49529589531](https://github.com/OsanDev/flexy-ai/actions/runs/49529589531) — debug APK build, emulator installation, launch, and artifact upload passed.
-- Verified commit: `27671a942bce8b22106bf6aa05269e31e84e2b42`.
+- Branch: `feature/account-security-lifecycle` (PR #38 is draft and unmerged). This branch includes the editor workspace work from PR #36; neither PR is approved for merge or deployment.
+- Verified commit: `950f40b205d5124a326eb9ffd115b9880b97724c`.
+- Latest full CI: [run 49548412689](https://github.com/OsanDev/flexy-ai/actions/runs/49548412689) — all five jobs passed: frontend typecheck/timeline tests/production build, backend tests and real MP4 smoke tests, Playwright browser workflow, Docker Compose/reverse-proxy integration, and frontend/backend dependency vulnerability audits.
+- Latest Android emulator: [run 49548412887](https://github.com/OsanDev/flexy-ai/actions/runs/49548412887) — debug APK build, emulator installation, launch, and artifact upload passed.
 
-These results establish automated build, backend/media, browser workflow, Docker integration, dependency-audit, and emulator coverage on the latest checked commit. Account lifecycle tests use a mocked email sender; no real Resend delivery was proven. These runs do not establish physical-device acceptance, production deployment readiness, release signing, or live third-party AI/email provider operation.
+The Playwright suite includes a live browser workflow that registers a test account, creates a project, uploads media, edits and reopens a timeline, exercises preview playback, runs a real MP4 export, downloads it, and validates the resulting video with FFprobe. The Android workflow proves debug APK build, emulator installation, and launch; it does not yet exercise that complete editor workflow inside the packaged Android WebView.
+
+These results establish automated build, backend/media, browser workflow, Docker integration, dependency-audit, and emulator launch coverage on the verified commit. Account lifecycle tests use a test-only email path; no real Resend delivery was proven. These runs do not establish physical-device acceptance, production deployment readiness, release signing, or live third-party AI/email provider operation.
 
 ## Release gates
 
 | Gate | Status | Required evidence |
 |---|---|---|
+| Packaged Android editor workflow | Open | Automate sign-in, media import, timeline edit, save/reopen, preview, and MP4 export inside the Android WebView; emulator launch alone is insufficient. |
 | Physical Android acceptance | Open; deliberately deferred until automated and release preparation work is complete | Install on a real supported phone; verify sign-in, import, timeline edits, save/reopen, MP4 export and playback, and sign-out. |
 | Release signing | Open | Configure protected signing credentials outside the repository; produce and verify a signed release APK/AAB. Never commit keystores or passwords. |
 | Email verification | Implemented; live delivery open | Registration requires verification before sign-in; hashed, expiring, single-use tokens and resend rate limits are covered by backend tests. Real Resend delivery still needs verified sender/domain and production credentials. |
