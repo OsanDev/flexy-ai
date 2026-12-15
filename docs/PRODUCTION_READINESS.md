@@ -5,11 +5,11 @@
 ## Latest automated baseline
 
 - Branch: `feature/account-security-lifecycle` (PR #38 is draft and unmerged). This branch builds on the editor work in PR #36; neither PR is approved for merge or deployment.
-- Latest full CI: [run 49312358607](https://github.com/OsanDev/flexy-ai/actions/runs/49312358607) — all four jobs passed: backend tests and real MP4 smoke tests, frontend typecheck/production build, Playwright browser workflow, and Docker Compose/reverse-proxy integration.
-- Latest Android emulator: [run 49312358534](https://github.com/OsanDev/flexy-ai/actions/runs/49312358534) — debug APK build, emulator installation, launch, and artifact upload passed.
-- Verified commit: `d5e5ba5c3be338891078e803d7aec76b750b00b6`.
+- Latest full CI: [run 49529589493](https://github.com/OsanDev/flexy-ai/actions/runs/49529589493) — all five jobs passed: frontend typecheck/timeline tests/production build, backend tests and real MP4 smoke tests, Playwright browser workflow, Docker Compose/reverse-proxy integration, and frontend/backend dependency vulnerability audits.
+- Latest Android emulator: [run 49529589531](https://github.com/OsanDev/flexy-ai/actions/runs/49529589531) — debug APK build, emulator installation, launch, and artifact upload passed.
+- Verified commit: `27671a942bce8b22106bf6aa05269e31e84e2b42`.
 
-These results establish automated build, backend/media, browser workflow, Docker integration, and emulator coverage on the latest checked commit. Account lifecycle tests use a mocked email sender; no real Resend delivery was proven. These runs do not establish physical-device acceptance, production deployment readiness, release signing, or live third-party AI/email provider operation.
+These results establish automated build, backend/media, browser workflow, Docker integration, dependency-audit, and emulator coverage on the latest checked commit. Account lifecycle tests use a mocked email sender; no real Resend delivery was proven. These runs do not establish physical-device acceptance, production deployment readiness, release signing, or live third-party AI/email provider operation.
 
 ## Release gates
 
