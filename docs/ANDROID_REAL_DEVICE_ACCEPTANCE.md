@@ -5,11 +5,8 @@ This checklist is the final functional gate before calling the Android app relea
 ## Latest automated build under test
 
 - Branch: `feature/production-editor-shell`
-- Latest branch commit: `33589cb4a3cfe39f78b8bca7e9ceaa0237b088c1` (documentation-only; application source baseline remains `290e6300b212b5f1ca78df5a059cdd553b6f68e5`).
-- Android workflow on the latest branch commit: https://github.com/OsanDev/flexy-ai/actions/runs/49304220785
-- Second successful emulator run: https://github.com/OsanDev/flexy-ai/actions/runs/49304206056
-- Follow-up emulator run after the documentation refresh: https://github.com/OsanDev/flexy-ai/actions/runs/49305816403 (passed).
-- Earlier application-source baseline emulator run: https://github.com/OsanDev/flexy-ai/actions/runs/49300347455
+- Application source commit reviewed: `99bdd7466bf2dc5cc5d6660477140e2d077f71b3` (PR #36 head at the 2026-12-15 verification; PR remains draft and unmerged).
+- Android emulator workflow: https://github.com/OsanDev/flexy-ai/actions/runs/49450258598 — build, install, launch, and sign-in screen rendering passed on that exact commit.
 - Package ID: `com.flexyai.editor`
 - Build type: debug APK (not a signed Play Store release).
 - Emulator evidence: Android debug build, emulator installation and launch checks passed. This is not physical-device evidence.
