@@ -5,9 +5,9 @@ This checklist is the final functional gate before calling the Android app relea
 ## Latest automated build under test
 
 - Branch: `feature/account-security-lifecycle` (PR #38; draft and unmerged).
-- Latest Android emulator workflow: https://github.com/OsanDev/flexy-ai/actions/runs/49312358534 — build, install, launch, and debug artifact upload passed.
-- Latest full CI workflow: https://github.com/OsanDev/flexy-ai/actions/runs/49312358607 — all four jobs passed.
-- Verified commit: `d5e5ba5c3be338891078e803d7aec76b750b00b6`.
+- Latest Android emulator workflow: https://github.com/OsanDev/flexy-ai/actions/runs/49529589531 — build, install, launch, and debug artifact upload passed.
+- Latest full CI workflow: https://github.com/OsanDev/flexy-ai/actions/runs/49529589493 — all five jobs passed.
+- Verified commit: `27671a942bce8b22106bf6aa05269e31e84e2b42`.
 - Package ID: `com.flexyai.editor`
 - Build type: debug APK (not a signed Play Store release).
 - Emulator evidence: Android debug build, emulator installation and launch checks passed. This is not physical-device evidence.
