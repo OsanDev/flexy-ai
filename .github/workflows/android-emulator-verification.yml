@@ -56,64 +56,92 @@ jobs:
         working-directory: frontend-reference/apps/web
         run: npm install --no-audit --no-fund
 
-      - name: Validate production API origin for Android
-        working-directory: frontend-reference/apps/web
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Start isolated HTTPS test backend
+        working-directory: backend
         env:
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://flexy-ai-backend-production.up.railway.app' }}
+          FLEXY_DATA_DIR: /tmp/flexy-android-test-data
+          FLEXY_CORS_ORIGINS: https://localhost
+          FLEXY_COOKIE_SECURE: "true"
+          FLEXY_COOKIE_SAMESITE: none
         run: |
-          node --input-type=module <<'NODE'
-          const raw = process.env.VITE_API_BASE_URL?.trim();
-          if (!raw) {
-            throw new Error("No Android API origin is configured. Set the GitHub Actions repository variable VITE_API_BASE_URL or restore the documented production HTTPS fallback.");
-          }
-          let api;
-          try { api = new URL(raw); }
-          catch { throw new Error("VITE_API_BASE_URL must be a valid absolute HTTPS URL."); }
-          if (api.protocol !== "https:" || !api.hostname || api.username || api.password || api.search || api.hash || (api.pathname !== "/" && api.pathname !== "")) {
-            throw new Error("VITE_API_BASE_URL must be an HTTPS origin only, without credentials, path, query, or fragment.");
-          }
-          console.log("Android API origin validated:", api.origin);
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          mkdir -p /tmp/flexy-android-test-tls "$FLEXY_DATA_DIR"
 
-          // Confirm the configured production backend is reachable before packaging
-          // an APK that would otherwise open successfully but fail at sign-in.
-          const health = await fetch(`${api.origin}/api/health`, {
-            signal: AbortSignal.timeout(15000),
-          });
-          if (!health.ok) {
-            throw new Error(`Android backend health check failed: HTTP ${health.status}`);
-          }
-          console.log("Backend health endpoint reachable:", health.status);
+          # Create a short-lived CI-only CA and a server certificate for the
+          # Android emulator host bridge. No production endpoint or secret is used.
+          cd /tmp/flexy-android-test-tls
+          openssl req -x509 -newkey rsa:2048 -nodes -keyout test-ca.key -out test-ca.crt \\
+            -days 2 -subj "/CN=FLEXY Android CI Test CA"
+          openssl req -newkey rsa:2048 -nodes -keyout backend.key -out backend.csr \\
+            -subj "/CN=10.0.2.2"
+          cat > backend.ext <<'EOF'
+          subjectAltName=IP:10.0.2.2,IP:127.0.0.1,DNS:localhost
+          extendedKeyUsage=serverAuth
+          keyUsage=digitalSignature,keyEncipherment
+          EOF
+          openssl x509 -req -in backend.csr -CA test-ca.crt -CAkey test-ca.key \\
+            -CAcreateserial -out backend.crt -days 2 -sha256 -extfile backend.ext
+          openssl x509 -in test-ca.crt -outform DER -out test-ca.der
+          openssl x509 -in test-ca.crt -subject_hash_old -noout > test-ca.hash
+          CA_HASH="$(head -n 1 test-ca.hash)"
+          test -n "$CA_HASH"
+          echo "FLEXY_ANDROID_TEST_CA_HASH=$CA_HASH" >> "$GITHUB_ENV"
 
-          // Capacitor serves the app from https://localhost. Check the exact
-          // credentialed CORS preflight the WebView needs for JSON auth requests.
-          const preflight = await fetch(`${api.origin}/api/auth/login`, {
-            method: "OPTIONS",
-            headers: {
-              Origin: "https://localhost",
-              "Access-Control-Request-Method": "POST",
-              "Access-Control-Request-Headers": "content-type",
-            },
-            signal: AbortSignal.timeout(15000),
-          });
-          const allowedOrigin = preflight.headers.get("access-control-allow-origin");
-          const credentials = preflight.headers.get("access-control-allow-credentials");
-          const methods = preflight.headers.get("access-control-allow-methods") ?? "";
-          const allowedHeaders = preflight.headers.get("access-control-allow-headers") ?? "";
-          if (!preflight.ok || allowedOrigin !== "https://localhost" || credentials !== "true"
-              || !methods.toUpperCase().split(",").map(value => value.trim()).includes("POST")
-              || !allowedHeaders.toLowerCase().split(",").map(value => value.trim()).includes("content-type")) {
-            throw new Error(
-              `Android WebView CORS preflight failed: HTTP ${preflight.status}; `
-              + `origin=${allowedOrigin}; credentials=${credentials}; methods=${methods}; headers=${allowedHeaders}`
-            );
-          }
-          console.log("Android WebView credentialed CORS preflight passed.");
-          NODE
+          cd "$GITHUB_WORKSPACE/backend"
+          nohup env FLEXY_DATA_DIR="$FLEXY_DATA_DIR" \\
+            FLEXY_CORS_ORIGINS="$FLEXY_CORS_ORIGINS" \\
+            FLEXY_COOKIE_SECURE="$FLEXY_COOKIE_SECURE" \\
+            FLEXY_COOKIE_SAMESITE="$FLEXY_COOKIE_SAMESITE" \\
+            python -m uvicorn app.main:app --host 0.0.0.0 --port 8443 \\
+              --ssl-keyfile /tmp/flexy-android-test-tls/backend.key \\
+              --ssl-certfile /tmp/flexy-android-test-tls/backend.crt \\
+              > /tmp/flexy-android-test-backend.log 2>&1 &
+          echo $! > /tmp/flexy-android-test-backend.pid
+
+          ready=false
+          for attempt in $(seq 1 60); do
+            if curl --silent --show-error --fail \\
+              --cacert /tmp/flexy-android-test-tls/test-ca.crt \\
+              https://127.0.0.1:8443/api/health > /tmp/flexy-android-test-health.json; then
+              ready=true
+              break
+            fi
+            sleep 2
+          done
+          if [[ "$ready" != "true" ]]; then
+            cat /tmp/flexy-android-test-backend.log
+            echo "Isolated Android test backend did not become healthy"
+            exit 1
+          fi
+          python -c 'import json; assert json.load(open("/tmp/flexy-android-test-health.json"))["status"] == "ok"'
+
+          # Validate the exact credentialed CORS preflight used by Capacitor.
+          curl --silent --show-error --fail \\
+            --cacert /tmp/flexy-android-test-tls/test-ca.crt \\
+            -D /tmp/flexy-android-test-preflight.headers -o /dev/null \\
+            -X OPTIONS https://127.0.0.1:8443/api/auth/login \\
+            -H 'Origin: https://localhost' \\
+            -H 'Access-Control-Request-Method: POST' \\
+            -H 'Access-Control-Request-Headers: content-type'
+          grep -qi '^access-control-allow-origin: https://localhost' /tmp/flexy-android-test-preflight.headers
+          grep -qi '^access-control-allow-credentials: true' /tmp/flexy-android-test-preflight.headers
+          grep -Eqi '^access-control-allow-methods:.*POST' /tmp/flexy-android-test-preflight.headers
+          grep -Eqi '^access-control-allow-headers:.*content-type' /tmp/flexy-android-test-preflight.headers
+          echo "PASS: isolated backend health and Android WebView CORS preflight"
 
       - name: Typecheck and build web assets
         working-directory: frontend-reference/apps/web
         env:
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://flexy-ai-backend-production.up.railway.app' }}
+          VITE_API_BASE_URL: https://10.0.2.2:8443
         run: npm run build
 
       - name: Install Capacitor toolchain
@@ -269,6 +297,28 @@ jobs:
           echo "Emulator boot complete; waiting for Android services to stabilize"
           sleep 30
           adb -s emulator-5554 shell getprop sys.boot_completed
+
+          # Trust only this ephemeral CI CA in the disposable emulator system store,
+          # allowing the APK to reach the isolated HTTPS backend via 10.0.2.2.
+          adb root
+          adb wait-for-device
+          adb remount
+          CA_HASH="$FLEXY_ANDROID_TEST_CA_HASH"
+          adb push "/tmp/flexy-android-test-tls/test-ca.der" "/system/etc/security/cacerts/${CA_HASH}.0"
+          adb shell chmod 0644 "/system/etc/security/cacerts/${CA_HASH}.0"
+          adb reboot
+          adb wait-for-device
+          trusted_boot=""
+          for attempt in $(seq 1 180); do
+            trusted_boot="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"
+            if [[ "$trusted_boot" == "1" ]]; then break; fi
+            sleep 2
+          done
+          if [[ "$trusted_boot" != "1" ]]; then
+            echo "Android emulator did not reboot after installing the isolated test CA"
+            exit 1
+          fi
+          adb -s emulator-5554 shell ls -l "/system/etc/security/cacerts/${CA_HASH}.0"
           bash .github/scripts/android-emulator-smoke.sh
 
       - name: Archive Android debug artifacts
