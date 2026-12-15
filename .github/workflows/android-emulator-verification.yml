@@ -93,8 +93,7 @@ jobs:
           EOF
           openssl x509 -req -in backend.csr -CA test-ca.crt -CAkey test-ca.key \
             -CAcreateserial -out backend.crt -days 2 -sha256 -extfile backend.ext
-          openssl x509 -in test-ca.crt -outform DER -out test-ca.der
-          openssl x509 -in test-ca.crt -subject_hash_old -noout > test-ca.hash
+                    openssl x509 -in test-ca.crt -subject_hash_old -noout > test-ca.hash
           CA_HASH="$(head -n 1 test-ca.hash)"
           test -n "$CA_HASH"
           echo "FLEXY_ANDROID_TEST_CA_HASH=$CA_HASH" >> "$GITHUB_ENV"
@@ -307,7 +306,7 @@ jobs:
           adb wait-for-device
           adb remount
           CA_HASH="$FLEXY_ANDROID_TEST_CA_HASH"
-          adb push "/tmp/flexy-android-test-tls/test-ca.der" "/system/etc/security/cacerts/${CA_HASH}.0"
+          adb push "/tmp/flexy-android-test-tls/test-ca.crt" "/system/etc/security/cacerts/${CA_HASH}.0"
           adb shell chmod 0644 "/system/etc/security/cacerts/${CA_HASH}.0"
           adb reboot
           adb wait-for-device
