@@ -44,9 +44,17 @@ test("live browser workflow: import video, audio and image assets into a project
     await page.locator('input[type="file"]').setInputFiles([video, audio, image]);
     await expect(page.getByText("Imported 3 of 3 files.")).toBeVisible({ timeout: 45_000 });
 
-    await expect(page.getByText(`jodivk-video-${stamp}.webm`)).toBeVisible();
-    await expect(page.getByText(`jodivk-audio-${stamp}.wav`)).toBeVisible();
-    await expect(page.getByText(`jodivk-image-${stamp}.png`)).toBeVisible();
+    // Assert against asset-library cards; filenames also appear in the
+    // intelligence panel and the visual-asset dropdown.
+    for (const filename of [
+      `jodivk-video-${stamp}.webm`,
+      `jodivk-audio-${stamp}.wav`,
+      `jodivk-image-${stamp}.png`,
+    ]) {
+      const assetCard = page.getByRole("article").filter({ hasText: filename });
+      await expect(assetCard).toHaveCount(1);
+      await expect(assetCard.getByRole("strong")).toHaveText(filename);
+    }
 
     // The video and image assets must be available to the visual timeline selector.
     const visualAssetPicker = page.getByLabel("Video / image asset");
