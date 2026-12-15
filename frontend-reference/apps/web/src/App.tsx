@@ -44,20 +44,23 @@ function readableApiError(value: unknown, fallback: string): string {
   if (typeof value === "string") return value.trim() || fallback;
   if (Array.isArray(value)) {
     const messages = value
-      .map((entry) => {
-        if (!entry || typeof entry !== "object") return "";
-        const item = entry as Record<string, unknown>;
-        return readableApiError(item.message ?? item.msg ?? item.detail, "");
-      })
+      .map((entry) => readableApiError(entry, ""))
       .filter(Boolean);
-    return messages.join(" ") || fallback;
+    return [...new Set(messages)].join(" ") || fallback;
   }
   if (value && typeof value === "object") {
     const record = value as Record<string, unknown>;
-    for (const key of ["message", "detail", "msg", "error"]) {
+    // FastAPI/Pydantic validation errors are arrays of objects containing
+    // loc + msg; other API layers may wrap those arrays in errors/issues.
+    for (const key of ["message", "detail", "msg", "error", "errors", "issues", "validation_errors", "reason"]) {
       if (record[key] !== undefined && record[key] !== value) {
         const message = readableApiError(record[key], "");
-        if (message) return message;
+        if (message) {
+          const location = Array.isArray(record.loc)
+            ? record.loc.filter((part) => typeof part === "string" || typeof part === "number").join(".")
+            : "";
+          return location && key === "msg" ? `${location}: ${message}` : message;
+        }
       }
     }
   }
@@ -78,7 +81,7 @@ async function authRequest(path: string, email: string, password: string) {
       : undefined;
     throw new Error(readableApiError(detail, `Authentication failed (${response.status}).`));
   }
-  return payload as { id: string; email: string };
+  return payload as { id: string; email: string; verification_required?: boolean };
 }
 
 export default function App() {
@@ -117,6 +120,28 @@ export default function App() {
   const savingProjectsRef = useRef<Set<string>>(new Set());
   const [graphMode, setGraphMode] = useState<"timeline" | "json">("timeline");
   const [error, setError] = useState("");
+  const [authNotice, setAuthNotice] = useState("");
+  const [resetToken, setResetToken] = useState(() => window.location.pathname === "/reset-password" ? (new URLSearchParams(window.location.search).get("token") || "") : "");
+  const [resetPassword, setResetPassword] = useState("");
+
+  // Process one-time account links delivered by the transactional email provider.
+  useEffect(() => {
+    const token = new URLSearchParams(window.location.search).get("token");
+    if (!token || window.location.pathname !== "/verify") return;
+    let cancelled = false;
+    void fetch(`${API_BASE}/api/auth/verify-email`, {
+      method: "POST", credentials: "include",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    }).then(async (response) => {
+      const payload: unknown = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(readableApiError(payload, "Email verification failed."));
+      if (!cancelled) { setAuthNotice("Email verified. You can now sign in."); window.history.replaceState({}, "", "/"); }
+    }).catch((cause) => {
+      if (!cancelled) setError(cause instanceof Error ? cause.message : "Email verification failed.");
+    });
+    return () => { cancelled = true; };
+  }, []);
 
   // Restore an existing HttpOnly-cookie session after a page refresh.
   // The session token never needs to be read by JavaScript; /me validates it server-side.
@@ -154,6 +179,36 @@ export default function App() {
     return () => { cancelled = true; };
   }, [authRetry]);
 
+  const sendAccountEmail = async (path: "resend-verification" | "forgot-password") => {
+    setError(""); setAuthNotice("");
+    try {
+      const response = await fetch(`${API_BASE}/api/auth/${path}`, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      const payload: unknown = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(readableApiError(payload, `Request failed (${response.status}).`));
+      setAuthNotice(readableApiError(payload, path === "forgot-password" ? "If the account exists, reset instructions will be sent." : "If the account needs verification, a new link will be sent."));
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Request failed."); }
+  };
+
+  const submitPasswordReset = async (event: FormEvent) => {
+    event.preventDefault(); setError(""); setAuthNotice("");
+    try {
+      const response = await fetch(`${API_BASE}/api/auth/reset-password`, {
+        method: "POST", credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token: resetToken, password: resetPassword }),
+      });
+      const payload: unknown = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(readableApiError(payload, `Password reset failed (${response.status}).`));
+      setResetToken(""); setResetPassword("");
+      window.history.replaceState({}, "", "/");
+      setAuthNotice("Password updated. Sign in with your new password.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Password reset failed."); }
+  };
+
   const signOut = async () => {
     setError("");
     try {
@@ -180,8 +235,13 @@ export default function App() {
   const signIn = async (event: FormEvent, mode: "login" | "register") => {
     event.preventDefault();
     setError("");
+    setAuthNotice("");
     try {
       const result = await authRequest(mode, email, password);
+      if (mode === "register" && result.verification_required !== false) {
+        setAuthNotice("Account created. Check your email for the verification link before signing in.");
+        return;
+      }
       setAccount(result.email);
       setAccountId(result.id);
       setSignedIn(true);
@@ -363,9 +423,9 @@ export default function App() {
       </nav>
 
       <section className="hero">
-        <p className="eyebrow">VIDEO WORKFLOW TEST ENVIRONMENT</p>
+        <p className="eyebrow">YOUR CREATIVE WORKSPACE</p>
         <h1>From timeline<br/><span>to final cut.</span></h1>
-        <p className="hero-copy">A browser integration lab for importing media, editing a timeline, previewing playback and testing protected exports.</p>
+        <p className="hero-copy">Import your media, shape every cut on the timeline, preview your edit and export your finished video.</p>
       </section>
 
       {authChecking ? (
@@ -380,12 +440,14 @@ export default function App() {
       ) : !signedIn ? (
         <section className="panel auth-panel">
           <div className="panel-heading"><div><p className="eyebrow">YOUR WORKSPACE</p><h2>Sign in to continue</h2></div><span className="status-dot">● SECURE SESSION</span></div>
-          <form onSubmit={(event) => void signIn(event, "login")}>
-            <label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" /></label>
-            <label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={12} autoComplete="current-password" /></label>
-            <button className="primary" type="submit">Sign in <span>↗</span></button>
-            <button className="secondary" type="button" onClick={(event) => void signIn(event as unknown as FormEvent, "register")}>Create account</button>
+          <form onSubmit={resetToken ? (event) => void submitPasswordReset(event) : (event) => void signIn(event, "login")}>
+            {resetToken ? (
+              <><p className="hint">Choose a new password for your account.</p><label>New password<input type="password" value={resetPassword} onChange={(e) => setResetPassword(e.target.value)} required minLength={12} autoComplete="new-password" /></label><button className="primary" type="submit">Reset password</button></>
+            ) : (
+              <><label>Email<input type="email" value={email} onChange={(e) => setEmail(e.target.value)} required autoComplete="email" /></label><label>Password<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required minLength={12} autoComplete="current-password" /></label><button className="primary" type="submit">Sign in <span>↗</span></button><button className="secondary" type="button" onClick={(event) => void signIn(event as unknown as FormEvent, "register")}>Create account</button><button className="secondary" type="button" onClick={() => void sendAccountEmail("resend-verification")}>Resend verification email</button><button className="secondary" type="button" onClick={() => void sendAccountEmail("forgot-password")}>Forgot password?</button></>
+            )}
           </form>
+          {authNotice && <p className="hint" role="status">{authNotice}</p>}
           {error && <p className="error" role="alert">{error}</p>}
           <p className="hint">Use the backend API configured in <code>VITE_API_BASE_URL</code>. The API must allow this page's origin.</p>
         </section>
@@ -448,7 +510,7 @@ export default function App() {
           )}
         </section>
       )}
-      <footer>FLEXY AI · DEVELOPMENT HARNESS · NOT A PRODUCTION EDITOR</footer>
+      <footer>FLEXY AI · YOUR VIDEO EDITING WORKSPACE</footer>
     </main>
   );
 }

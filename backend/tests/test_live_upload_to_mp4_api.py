@@ -58,6 +58,15 @@ def test_authenticated_upload_edit_render_and_mp4_download(tmp_path, monkeypatch
         assert media["size_bytes"] > 1_000
         assert media["duration"] > 1.0
 
+        # Source media must be embeddable in the editor preview, not forced as a download.
+        preview = client.get(f"/api/media/{media['id']}")
+        assert preview.status_code == 200, preview.text
+        assert preview.headers["content-type"].startswith("video/mp4")
+        assert "attachment" not in preview.headers.get("content-disposition", "").lower()
+        partial_preview = client.get(f"/api/media/{media['id']}", headers={"Range": "bytes=0-1023"})
+        assert partial_preview.status_code == 206, partial_preview.text
+        assert partial_preview.headers.get("content-range", "").startswith("bytes 0-1023/")
+
         graph = {
             "clips": [{"media_id": media["id"], "source_start": 0, "duration": 1.0, "timeline_start": 0}],
             "audio_clips": [], "captions": [], "width": 1280, "height": 720,

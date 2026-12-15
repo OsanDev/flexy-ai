@@ -17,6 +17,7 @@ on:
       - "mobile/**"
       - "android/**"
       - "integration/**"
+      - "feature/**"
   workflow_dispatch:
 
 permissions:
@@ -73,6 +74,41 @@ jobs:
             throw new Error("VITE_API_BASE_URL must be an HTTPS origin only, without credentials, path, query, or fragment.");
           }
           console.log("Android API origin validated:", api.origin);
+
+          // Confirm the configured production backend is reachable before packaging
+          // an APK that would otherwise open successfully but fail at sign-in.
+          const health = await fetch(`${api.origin}/api/health`, {
+            signal: AbortSignal.timeout(15000),
+          });
+          if (!health.ok) {
+            throw new Error(`Android backend health check failed: HTTP ${health.status}`);
+          }
+          console.log("Backend health endpoint reachable:", health.status);
+
+          // Capacitor serves the app from https://localhost. Check the exact
+          // credentialed CORS preflight the WebView needs for JSON auth requests.
+          const preflight = await fetch(`${api.origin}/api/auth/login`, {
+            method: "OPTIONS",
+            headers: {
+              Origin: "https://localhost",
+              "Access-Control-Request-Method": "POST",
+              "Access-Control-Request-Headers": "content-type",
+            },
+            signal: AbortSignal.timeout(15000),
+          });
+          const allowedOrigin = preflight.headers.get("access-control-allow-origin");
+          const credentials = preflight.headers.get("access-control-allow-credentials");
+          const methods = preflight.headers.get("access-control-allow-methods") ?? "";
+          const allowedHeaders = preflight.headers.get("access-control-allow-headers") ?? "";
+          if (!preflight.ok || allowedOrigin !== "https://localhost" || credentials !== "true"
+              || !methods.toUpperCase().split(",").map(value => value.trim()).includes("POST")
+              || !allowedHeaders.toLowerCase().split(",").map(value => value.trim()).includes("content-type")) {
+            throw new Error(
+              `Android WebView CORS preflight failed: HTTP ${preflight.status}; `
+              + `origin=${allowedOrigin}; credentials=${credentials}; methods=${methods}; headers=${allowedHeaders}`
+            );
+          }
+          console.log("Android WebView credentialed CORS preflight passed.");
           NODE
 
       - name: Typecheck and build web assets

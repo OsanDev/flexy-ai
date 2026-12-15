@@ -5,10 +5,13 @@ on:
     branches:
       - main
       - "build/**"
+      - "feature/**"
   pull_request:
     branches:
       - main
       - "build/**"
+      - "integration/**"
+      - "feature/**"
   workflow_dispatch:
 
 permissions:
@@ -28,6 +31,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Set up Python
+        if: always()
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -51,6 +55,9 @@ jobs:
 
       - name: Run backend suite, including real MP4 export
         working-directory: backend
+        env:
+          FLEXY_ENV: test
+          FLEXY_TEST_AUTO_VERIFY_EMAIL: "true"
         run: python -m pytest -q -rs
 
   frontend:
@@ -98,15 +105,25 @@ jobs:
       - name: Build backend and frontend images
         run: docker compose build
 
-      - name: Validate production NGINX TLS configuration
+      - name: Validate rendered production NGINX TLS configuration and reject unsafe hosts
         run: |
-          docker run --rm --entrypoint nginx flexy-ai-frontend:latest -t
+          docker run --rm \
+            -e FLEXY_BACKEND_HOST=localhost \
+            -e FLEXY_TRUSTED_PROXY_SECRET=ci-only-test-secret-not-for-production \
+            --entrypoint /docker-entrypoint.sh flexy-ai-frontend:latest nginx -t
+          if docker run --rm \
+            -e 'FLEXY_BACKEND_HOST=backend.example.com;return 200' \
+            -e FLEXY_TRUSTED_PROXY_SECRET=ci-only-test-secret-not-for-production \
+            --entrypoint /docker-entrypoint.sh flexy-ai-frontend:latest nginx -t; then
+            echo "Unsafe backend hostname unexpectedly passed validation" >&2
+            exit 1
+          fi
 
       - name: Smoke-test proxied auth, project creation and media upload
         run: |
           set -euo pipefail
           trap 'docker compose down -v' EXIT
-          docker compose up -d
+          FLEXY_ENV=test FLEXY_TEST_AUTO_VERIFY_EMAIL=true docker compose up -d
 
           for attempt in $(seq 1 60); do
             if curl --silent --show-error --fail http://127.0.0.1:8080/api/health > /tmp/flexy-health.json; then
@@ -203,6 +220,8 @@ jobs:
           FLEXY_DATA_DIR: /tmp/flexy-live-e2e-data
           FLEXY_CORS_ORIGINS: http://127.0.0.1:4173
           FLEXY_COOKIE_SECURE: "false"
+          FLEXY_ENV: test
+          FLEXY_TEST_AUTO_VERIFY_EMAIL: "true"
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
@@ -224,3 +243,33 @@ jobs:
       - name: Print live backend diagnostics
         if: always()
         run: tail -n 250 /tmp/flexy-live-backend.log || true
+
+  dependency-audit:
+    name: Dependency vulnerability audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Resolve frontend dependency graph and audit advisories
+        working-directory: frontend-reference/apps/web
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+          npm audit --audit-level=high
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Audit backend dependency requirements
+        if: always()
+        run: |
+          python -m pip install --upgrade pip pip-audit
+          pip-audit -r backend/requirements.txt
