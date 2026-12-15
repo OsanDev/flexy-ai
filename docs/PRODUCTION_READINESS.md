@@ -1,15 +1,13 @@
 # FLEXY AI Production Readiness
 
-**Status: Not approved for public production release.** The latest automated web/backend CI and Android emulator workflows passed, but this is not full product acceptance.
+**Status: Not approved for public production release.** The automated web/backend CI and Android emulator workflows passed on the reviewed source commit, but this is not full product acceptance.
 
 ## Latest automated baseline
 
 - Branch: `feature/production-editor-shell`
-- Latest branch commit: `282245d1d52055404133026ced48c3b62c65a4ee` (documentation-only; PR #36 remains draft and unmerged). Application source baseline: `290e6300b212b5f1ca78df5a059cdd553b6f68e5`.
-- Full CI: [run 49304221117](https://github.com/OsanDev/flexy-ai/actions/runs/49304221117) — all four jobs passed on the latest documentation commit: backend tests and MP4 smoke tests, frontend typecheck/timeline tests/production build, Playwright browser workflow, and Docker Compose/reverse-proxy integration. Earlier application-source baseline: [run 49300347475](https://github.com/OsanDev/flexy-ai/actions/runs/49300347475), also passed.
-- Android emulator: [run 49304220785](https://github.com/OsanDev/flexy-ai/actions/runs/49304220785) — debug build, emulator installation and launch passed on the latest branch commit.
-- Follow-up Android emulator verification after the documentation refresh: [run 49305816403](https://github.com/OsanDev/flexy-ai/actions/runs/49305816403) — build, install, and launch passed.
-- Second Android emulator run: [49304206056](https://github.com/OsanDev/flexy-ai/actions/runs/49304206056) — also passed. Earlier source-baseline run [49300347455](https://github.com/OsanDev/flexy-ai/actions/runs/49300347455) passed as well.
+- Application source commit reviewed: `99bdd7466bf2dc5cc5d6660477140e2d077f71b3` (PR #36 head at the 2026-12-15 verification; PR remains draft and unmerged).
+- Full CI: [run 49450258642](https://github.com/OsanDev/flexy-ai/actions/runs/49450258642) — all four jobs passed on that exact commit: frontend typecheck/timeline tests/production build, live Playwright browser workflow, backend tests with MP4 smoke tests, and Docker Compose/reverse-proxy integration.
+- Android emulator: [run 49450258598](https://github.com/OsanDev/flexy-ai/actions/runs/49450258598) — debug build, emulator installation, launch, and sign-in screen rendering passed on that exact commit.
 
 These results establish automated build, backend/media, browser workflow, Docker integration, and emulator coverage. They do not establish physical-device acceptance, production deployment readiness, release signing, or live third-party AI/email provider operation.
 
