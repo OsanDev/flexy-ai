@@ -44,20 +44,23 @@ function readableApiError(value: unknown, fallback: string): string {
   if (typeof value === "string") return value.trim() || fallback;
   if (Array.isArray(value)) {
     const messages = value
-      .map((entry) => {
-        if (!entry || typeof entry !== "object") return "";
-        const item = entry as Record<string, unknown>;
-        return readableApiError(item.message ?? item.msg ?? item.detail, "");
-      })
+      .map((entry) => readableApiError(entry, ""))
       .filter(Boolean);
-    return messages.join(" ") || fallback;
+    return [...new Set(messages)].join(" ") || fallback;
   }
   if (value && typeof value === "object") {
     const record = value as Record<string, unknown>;
-    for (const key of ["message", "detail", "msg", "error"]) {
+    // FastAPI/Pydantic validation errors are arrays of objects containing
+    // loc + msg; other API layers may wrap those arrays in errors/issues.
+    for (const key of ["message", "detail", "msg", "error", "errors", "issues", "validation_errors", "reason"]) {
       if (record[key] !== undefined && record[key] !== value) {
         const message = readableApiError(record[key], "");
-        if (message) return message;
+        if (message) {
+          const location = Array.isArray(record.loc)
+            ? record.loc.filter((part) => typeof part === "string" || typeof part === "number").join(".")
+            : "";
+          return location && key === "msg" ? `${location}: ${message}` : message;
+        }
       }
     }
   }
