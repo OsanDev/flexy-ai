@@ -84,14 +84,14 @@ jobs:
             -addext "basicConstraints=critical,CA:TRUE" \
             -addext "keyUsage=critical,keyCertSign,cRLSign" \
             -addext "subjectKeyIdentifier=hash"
-          openssl req -newkey rsa:2048 -nodes -keyout backend.key -out backend.csr \\
+          openssl req -newkey rsa:2048 -nodes -keyout backend.key -out backend.csr \
             -subj "/CN=10.0.2.2"
           cat > backend.ext <<'EOF'
           subjectAltName=IP:10.0.2.2,IP:127.0.0.1,DNS:localhost
           extendedKeyUsage=serverAuth
           keyUsage=digitalSignature,keyEncipherment
           EOF
-          openssl x509 -req -in backend.csr -CA test-ca.crt -CAkey test-ca.key \\
+          openssl x509 -req -in backend.csr -CA test-ca.crt -CAkey test-ca.key \
             -CAcreateserial -out backend.crt -days 2 -sha256 -extfile backend.ext
           openssl x509 -in test-ca.crt -outform DER -out test-ca.der
           openssl x509 -in test-ca.crt -subject_hash_old -noout > test-ca.hash
@@ -100,20 +100,20 @@ jobs:
           echo "FLEXY_ANDROID_TEST_CA_HASH=$CA_HASH" >> "$GITHUB_ENV"
 
           cd "$GITHUB_WORKSPACE/backend"
-          nohup env FLEXY_DATA_DIR="$FLEXY_DATA_DIR" \\
-            FLEXY_CORS_ORIGINS="$FLEXY_CORS_ORIGINS" \\
-            FLEXY_COOKIE_SECURE="$FLEXY_COOKIE_SECURE" \\
-            FLEXY_COOKIE_SAMESITE="$FLEXY_COOKIE_SAMESITE" \\
-            python -m uvicorn app.main:app --host 0.0.0.0 --port 8443 \\
-              --ssl-keyfile /tmp/flexy-android-test-tls/backend.key \\
-              --ssl-certfile /tmp/flexy-android-test-tls/backend.crt \\
+          nohup env FLEXY_DATA_DIR="$FLEXY_DATA_DIR" \
+            FLEXY_CORS_ORIGINS="$FLEXY_CORS_ORIGINS" \
+            FLEXY_COOKIE_SECURE="$FLEXY_COOKIE_SECURE" \
+            FLEXY_COOKIE_SAMESITE="$FLEXY_COOKIE_SAMESITE" \
+            python -m uvicorn app.main:app --host 0.0.0.0 --port 8443 \
+              --ssl-keyfile /tmp/flexy-android-test-tls/backend.key \
+              --ssl-certfile /tmp/flexy-android-test-tls/backend.crt \
               > /tmp/flexy-android-test-backend.log 2>&1 &
           echo $! > /tmp/flexy-android-test-backend.pid
 
           ready=false
           for attempt in $(seq 1 60); do
-            if curl --silent --show-error --fail \\
-              --cacert /tmp/flexy-android-test-tls/test-ca.crt \\
+            if curl --silent --show-error --fail \
+              --cacert /tmp/flexy-android-test-tls/test-ca.crt \
               https://127.0.0.1:8443/api/health > /tmp/flexy-android-test-health.json; then
               ready=true
               break
@@ -128,12 +128,12 @@ jobs:
           python -c 'import json; assert json.load(open("/tmp/flexy-android-test-health.json"))["status"] == "ok"'
 
           # Validate the exact credentialed CORS preflight used by Capacitor.
-          curl --silent --show-error --fail \\
-            --cacert /tmp/flexy-android-test-tls/test-ca.crt \\
-            -D /tmp/flexy-android-test-preflight.headers -o /dev/null \\
-            -X OPTIONS https://127.0.0.1:8443/api/auth/login \\
-            -H 'Origin: https://localhost' \\
-            -H 'Access-Control-Request-Method: POST' \\
+          curl --silent --show-error --fail \
+            --cacert /tmp/flexy-android-test-tls/test-ca.crt \
+            -D /tmp/flexy-android-test-preflight.headers -o /dev/null \
+            -X OPTIONS https://127.0.0.1:8443/api/auth/login \
+            -H 'Origin: https://localhost' \
+            -H 'Access-Control-Request-Method: POST' \
             -H 'Access-Control-Request-Headers: content-type'
           grep -qi '^access-control-allow-origin: https://localhost' /tmp/flexy-android-test-preflight.headers
           grep -qi '^access-control-allow-credentials: true' /tmp/flexy-android-test-preflight.headers
@@ -313,7 +313,7 @@ jobs:
           adb wait-for-device
           trusted_boot=""
           for attempt in $(seq 1 180); do
-            trusted_boot="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\\r' || true)"
+            trusted_boot="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
             if [[ "$trusted_boot" == "1" ]]; then break; fi
             sleep 2
           done
