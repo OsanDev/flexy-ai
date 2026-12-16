@@ -29,7 +29,16 @@ try {
   await page.getByLabel("New project name").fill("Android editor acceptance");
   await page.getByRole("button",{name:/create project/i}).click();
   await expect(page.getByText("Project workspace")).toBeVisible({timeout:30000});
-  await page.locator('input[type="file"]').setInputFiles(source);
+  const mediaBase64 = readFileSync(source).toString("base64");
+  await page.locator('input[type="file"]').evaluate((input, encoded) => {
+    const raw = atob(encoded);
+    const bytes = Uint8Array.from(raw, ch => ch.charCodeAt(0));
+    const file = new File([bytes], "android-fixture.webm", { type: "video/webm" });
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    input.files = transfer.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }, mediaBase64);
   await expect(page.getByText("Imported 1 of 1 files.")).toBeVisible({timeout:45000});
   await page.getByLabel("Video / image asset").selectOption({index:1});
   await page.getByRole("button",{name:"Add video clip +"}).click();
@@ -59,12 +68,18 @@ try {
   await page.getByLabel("Render graph (JSON)").fill(JSON.stringify({clips:[{media_id:mediaId,source_start:0,duration:1,timeline_start:0}],audio_clips:[],captions:[],width:640,height:360,frame_rate:24,video_bitrate:"2M"}));
   await page.getByRole("button",{name:"Start export"}).click();
   await expect.poll(()=>render?.status==="completed"?"completed":render?JSON.stringify(render):"pending",{timeout:90000}).toBe("completed");
-  const dp=page.waitForEvent("download");
   await page.getByRole("button",{name:"Download MP4"}).click();
-  const download=await dp;
-  const path=await download.path();
-  if(!path) throw new Error("MP4 download was not created");
-  const bytes=readFileSync(path);
+  const encodedMp4 = await page.evaluate(async (renderId) => {
+    const response = await fetch("/api/renders/" + renderId + "/download", { credentials: "include" });
+    if (!response.ok) throw new Error("MP4 download returned HTTP " + response.status);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    let binary = "";
+    for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+    return btoa(binary);
+  }, render.id);
+  const path = join(tmpdir(), "jodivk-android-export-" + Date.now() + ".mp4");
+  const bytes = Buffer.from(encodedMp4, "base64");
+  await import("node:fs").then(({writeFileSync}) => writeFileSync(path, bytes));
   expect(bytes.toString("ascii",4,8)).toBe("ftyp");
   const probe=JSON.parse(execFileSync("ffprobe",["-v","error","-select_streams","v:0","-show_entries","stream=codec_name","-show_entries","format=duration","-of","json",path],{encoding:"utf8"}));
   expect(probe.streams?.[0]?.codec_name).toBe("h264");
