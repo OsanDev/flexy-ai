@@ -77,27 +77,34 @@ jobs:
           done
           curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o "$RUNNER_TEMP/cloudflared"
           chmod +x "$RUNNER_TEMP/cloudflared"
-          nohup "$RUNNER_TEMP/cloudflared" --no-autoupdate tunnel --url http://127.0.0.1:8000 > "$RUNNER_TEMP/cloudflared.log" 2>&1 &
+          # Prefer HTTP/2 over QUIC for hosted-runner egress compatibility.
+          nohup "$RUNNER_TEMP/cloudflared" --no-autoupdate tunnel --protocol http2 --url http://127.0.0.1:8000 > "$RUNNER_TEMP/cloudflared.log" 2>&1 &
           echo $! > "$RUNNER_TEMP/cloudflared.pid"
           api_origin=""
           for attempt in $(seq 1 90); do
-            api_origin="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$RUNNER_TEMP/cloudflared.log" | head -n 1 || true)"
+            api_origin="$(grep -Eo 'https://[a-z0-9-]+\\.trycloudflare\\.com' "$RUNNER_TEMP/cloudflared.log" | head -n 1 || true)"
             if [ -n "$api_origin" ]; then break; fi
             sleep 2
           done
           if [ -z "$api_origin" ]; then cat "$RUNNER_TEMP/cloudflared.log"; exit 1; fi
-          # Quick Tunnel DNS can lag behind cloudflared printing its public URL.
-          # Do not export the endpoint until the runner can resolve it and reach the backend.
+          # A printed Quick Tunnel URL is not proof of ingress reachability.
+          # Capture DNS, TLS and HTTP diagnostics while waiting; never export an
+          # endpoint that has not returned the isolated backend health response.
           endpoint_ready=""
+          last_probe=""
           for attempt in $(seq 1 90); do
-            if curl --fail --silent --show-error --connect-timeout 5 --max-time 10 "$api_origin/api/health" >/dev/null 2>&1; then
+            last_probe="$(curl --silent --show-error --connect-timeout 5 --max-time 10 -w ' HTTP_STATUS=%{http_code} REMOTE_IP=%{remote_ip}' "$api_origin/api/health" 2>&1 || true)"
+            if printf '%s' "$last_probe" | grep -q '"status":"ok"'; then
               endpoint_ready="1"
               break
             fi
             sleep 2
           done
           if [ "$endpoint_ready" != "1" ]; then
-            echo "Temporary HTTPS tunnel did not become reachable within 3 minutes."
+            echo "Temporary HTTPS tunnel did not return the isolated backend health response within 3 minutes."
+            echo "Last public health probe: $last_probe"
+            echo "DNS lookup:"
+            getent ahosts "$(printf '%s' "$api_origin" | sed 's#https://##')" || true
             echo "cloudflared diagnostics:"
             cat "$RUNNER_TEMP/cloudflared.log"
             exit 1
