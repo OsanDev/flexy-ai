@@ -20,7 +20,7 @@ def _client_with_project(tmp_path, monkeypatch):
     monkeypatch.setenv("FLEXY_COOKIE_SECURE", "false")
     storage.init_db()
 
-    client = TestClient(app)
+    client = TestClient(app, raise_server_exceptions=False)
     registered = client.post(
         "/api/auth/register",
         json={"email": "storage-guard@example.test", "password": PASSWORD},
@@ -83,3 +83,53 @@ def test_upload_budget_preserves_reserved_volume_space(tmp_path, monkeypatch):
     assert response.status_code == 413
     assert "storage safety limit" in response.json()["detail"].lower()
     assert list(storage.MEDIA_DIR.iterdir()) == []
+
+def test_unexpected_media_probe_failure_removes_uploaded_file(tmp_path, monkeypatch):
+    client = _client_with_project(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        main_module,
+        "probe_media",
+        lambda _path: (_ for _ in ()).throw(RuntimeError("unexpected probe failure")),
+    )
+
+    response = client.post(
+        "/api/projects/storage-guard-project/media",
+        files={"file": ("clip.mp4", b"valid-looking-upload", "video/mp4")},
+        headers={
+            "origin": ORIGIN,
+            "x-csrf-token": client.cookies.get("flexy_csrf", ""),
+        },
+    )
+
+    assert response.status_code == 500
+    assert list(storage.MEDIA_DIR.iterdir()) == []
+    with storage.connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM media").fetchone()[0] == 0
+
+
+def test_unexpected_media_database_failure_removes_uploaded_file(tmp_path, monkeypatch):
+    client = _client_with_project(tmp_path, monkeypatch)
+    monkeypatch.setattr(
+        main_module,
+        "probe_media",
+        lambda _path: {"duration": 1.0, "streams": [{"codec_type": "video"}]},
+    )
+    monkeypatch.setattr(
+        storage,
+        "add_media_for_owner",
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(RuntimeError("unexpected database failure")),
+    )
+
+    response = client.post(
+        "/api/projects/storage-guard-project/media",
+        files={"file": ("clip.mp4", b"valid-looking-upload", "video/mp4")},
+        headers={
+            "origin": ORIGIN,
+            "x-csrf-token": client.cookies.get("flexy_csrf", ""),
+        },
+    )
+
+    assert response.status_code == 500
+    assert list(storage.MEDIA_DIR.iterdir()) == []
+    with storage.connect() as db:
+        assert db.execute("SELECT COUNT(*) FROM media").fetchone()[0] == 0
