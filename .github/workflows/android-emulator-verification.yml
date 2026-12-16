@@ -57,15 +57,44 @@ jobs:
         working-directory: frontend-reference/apps/web
         run: npm install --no-audit --no-fund
 
+      - name: Start disposable isolated backend and HTTPS tunnel
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/jodivk-android-test-data"
+          docker build -t jodivk-android-ci-backend .
+          docker run -d --name jodivk-android-ci-backend -p 127.0.0.1:8000:8000 \
+            -e FLEXY_DATA_DIR=/data -e FLEXY_ENV=test \
+            -e FLEXY_TEST_AUTO_VERIFY_EMAIL=true \
+            -e FLEXY_COOKIE_SECURE=true -e FLEXY_COOKIE_SAMESITE=none \
+            -e FLEXY_CORS_ORIGINS=https://localhost \
+            -v "$RUNNER_TEMP/jodivk-android-test-data:/data" jodivk-android-ci-backend
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8000/api/health >/dev/null; then break; fi
+            if [ "$attempt" -eq 60 ]; then docker logs jodivk-android-ci-backend; exit 1; fi
+            sleep 2
+          done
+          curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o "$RUNNER_TEMP/cloudflared"
+          chmod +x "$RUNNER_TEMP/cloudflared"
+          nohup "$RUNNER_TEMP/cloudflared" --no-autoupdate tunnel --url http://127.0.0.1:8000 > "$RUNNER_TEMP/cloudflared.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/cloudflared.pid"
+          api_origin=""
+          for attempt in $(seq 1 90); do
+            api_origin="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$RUNNER_TEMP/cloudflared.log" | head -n 1 || true)"
+            if [ -n "$api_origin" ]; then break; fi
+            sleep 2
+          done
+          if [ -z "$api_origin" ]; then cat "$RUNNER_TEMP/cloudflared.log"; exit 1; fi
+          echo "ANDROID_TEST_API_BASE_URL=$api_origin" >> "$GITHUB_ENV"
+          echo "Disposable Android backend started with temporary HTTPS endpoint."
       - name: Validate isolated test API origin for Android
         working-directory: frontend-reference/apps/web
         env:
-          VITE_API_BASE_URL: ${{ vars.ANDROID_TEST_API_BASE_URL || '' }}
         run: |
           node --input-type=module <<'NODE'
-          const raw = process.env.VITE_API_BASE_URL?.trim();
+          const raw = process.env.ANDROID_TEST_API_BASE_URL?.trim();
           if (!raw) {
-            throw new Error("No isolated Android test backend is configured. Set the GitHub Actions repository variable ANDROID_TEST_API_BASE_URL to a dedicated test/staging HTTPS origin. Production fallback is intentionally disabled.");
+            throw new Error("Disposable isolated Android test backend was not started. Production fallback is intentionally disabled.");
           }
           let api;
           try { api = new URL(raw); }
@@ -117,7 +146,7 @@ console.log("Android isolated test API origin validated:", api.origin);
         working-directory: frontend-reference/apps/web
         env:
           VITE_API_BASE_URL: ${{ vars.ANDROID_TEST_API_BASE_URL || '' }}
-        run: npm run build
+        run: VITE_API_BASE_URL="$ANDROID_TEST_API_BASE_URL" npm run build
 
       - name: Install Capacitor toolchain
         working-directory: frontend-reference/apps/web
@@ -274,6 +303,12 @@ console.log("Android isolated test API origin validated:", api.origin);
           adb -s emulator-5554 shell getprop sys.boot_completed
           bash .github/scripts/android-emulator-smoke.sh
 
+      - name: Stop disposable backend and HTTPS tunnel
+        if: always()
+        run: |
+          if [ -f "$RUNNER_TEMP/cloudflared.pid" ]; then kill "$(cat "$RUNNER_TEMP/cloudflared.pid")" 2>/dev/null || true; fi
+          docker rm -f jodivk-android-ci-backend 2>/dev/null || true
+          rm -rf "$RUNNER_TEMP/jodivk-android-test-data"
       - name: Archive Android debug artifacts
         if: success()
         working-directory: frontend-reference/apps/web/android
