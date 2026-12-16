@@ -287,5 +287,6 @@ console.log("Android isolated test API origin validated:", api.origin);
           path: |
             frontend-reference/apps/web/android/app/build/outputs/apk/debug/app-debug.apk
             frontend-reference/apps/web/android-project-debug.zip
+            artifacts/android-emulator/
           if-no-files-found: error
           retention-days: 14
