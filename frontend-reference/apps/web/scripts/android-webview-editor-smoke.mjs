@@ -37,7 +37,7 @@ try {
   });
   const evaluate = async expression => {
     const r = await send("Runtime.evaluate",{expression,awaitPromise:true,returnByValue:true});
-    if(r.exceptionDetails) throw new Error(r.exceptionDetails.text || "WebView JavaScript evaluation failed");
+    if(r.exceptionDetails) throw new Error("WebView JavaScript evaluation failed: "+JSON.stringify({text:r.exceptionDetails.text,line:r.exceptionDetails.lineNumber,column:r.exceptionDetails.columnNumber,exception:r.exceptionDetails.exception?.description,details:r.exceptionDetails.exception?.value}));
     return r.result?.value;
   };
   const waitFor = async (expression,label,timeout=30000) => {
