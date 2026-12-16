@@ -82,7 +82,7 @@ jobs:
           echo $! > "$RUNNER_TEMP/cloudflared.pid"
           api_origin=""
           for attempt in $(seq 1 90); do
-            api_origin="$(grep -Eo 'https://[a-z0-9-]+\\.trycloudflare\\.com' "$RUNNER_TEMP/cloudflared.log" | head -n 1 || true)"
+            api_origin="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$RUNNER_TEMP/cloudflared.log" | head -n 1 || true)"
             if [ -n "$api_origin" ]; then break; fi
             sleep 2
           done
