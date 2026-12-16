@@ -1,12 +1,18 @@
 const API = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
-function csrf() {
-  const item = document.cookie.split("; ").find((part) => part.startsWith("flexy_csrf="));
-  if (!item) throw new Error("Session security token is missing. Sign in again.");
-  return decodeURIComponent(item.slice("flexy_csrf=".length));
+async function csrf(): Promise<string> {
+  // The API and Capacitor page are cross-origin. The API's CSRF cookie is
+  // intentionally host-only, so document.cookie on https://localhost cannot
+  // read it. Fetch the matching token through the credentialed CORS endpoint.
+  const response = await fetch(`${API}/api/auth/csrf`, { credentials: "include" });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || typeof payload.csrf_token !== "string" || !payload.csrf_token) {
+    throw new Error("Could not obtain the session security token. Sign in again.");
+  }
+  return payload.csrf_token;
 }
 async function request<T>(path: string, init: RequestInit = {}, protect = false): Promise<T> {
   const headers = new Headers(init.headers);
-  if (protect) headers.set("X-CSRF-Token", csrf());
+  if (protect) headers.set("X-CSRF-Token", await csrf());
   const response = await fetch(`${API}${path}`, { ...init, headers, credentials: "include" });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
