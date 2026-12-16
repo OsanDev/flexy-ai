@@ -89,7 +89,6 @@ jobs:
           echo "Disposable Android backend started with temporary HTTPS endpoint."
       - name: Validate isolated test API origin for Android
         working-directory: frontend-reference/apps/web
-        env:
         run: |
           node --input-type=module <<'NODE'
           const raw = process.env.ANDROID_TEST_API_BASE_URL?.trim();
@@ -144,8 +143,6 @@ console.log("Android isolated test API origin validated:", api.origin);
 
       - name: Typecheck and build web assets
         working-directory: frontend-reference/apps/web
-        env:
-          VITE_API_BASE_URL: ${{ vars.ANDROID_TEST_API_BASE_URL || '' }}
         run: VITE_API_BASE_URL="$ANDROID_TEST_API_BASE_URL" npm run build
 
       - name: Install Capacitor toolchain
@@ -240,6 +237,9 @@ console.log("Android isolated test API origin validated:", api.origin);
           done
           echo "Gradle assemble failed after 3 attempts"
           exit 1
+
+      - name: Install media test tools
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
 
       - name: Install and launch on Android emulator
         run: |
