@@ -103,4 +103,10 @@ fi
 
 echo "PASS: FLEXY AI sign-in screen rendered in Android WebView"
 
+# Preserve lightweight emulator evidence for debugging and review.
+mkdir -p artifacts/android-emulator
+adb exec-out screencap -p > artifacts/android-emulator/sign-in-screen.png
+adb shell cat /sdcard/flexy-window.xml > artifacts/android-emulator/window-hierarchy.xml
+printf "package=%s\npid=%s\nactivity=%s\n" "$PACKAGE" "$pid" "$ACTIVITY" > artifacts/android-emulator/launch-summary.txt
+
 echo "PASS: FLEXY AI installed and launched on Android emulator (PID $pid)"
