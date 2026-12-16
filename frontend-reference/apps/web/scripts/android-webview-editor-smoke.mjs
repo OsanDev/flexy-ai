@@ -46,7 +46,7 @@ try {
     throw new Error("Timed out waiting for "+label);
   };
   const setControl = async (label,value) => {
-    const ok=await evaluate(`(() => {const l=[...document.querySelectorAll('label')].find(x=>x.innerText.trim().toLowerCase()===${JSON.stringify(label.toLowerCase())});const e=l&&(l.control||l.querySelector('input,textarea,select'));if(!e)return false;const d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value')?.set;d?d.call(e,${JSON.stringify(value)}):e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+    const ok=await evaluate(`(() => {const l=[...document.querySelectorAll('label')].find(x=>x.innerText.trim().toLowerCase()===${JSON.stringify(label.toLowerCase())});const e=l&&(l.control||l.querySelector('input,textarea,select'));if(!e)return false;const d=(function(){var d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value');return d&&d.set})();d?d.call(e,${JSON.stringify(value)}):e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
     assert.equal(ok,true,"Control not found: "+label);
   };
   const click = async name => {
@@ -79,8 +79,8 @@ try {
   await waitFor(`document.body.innerText.includes(${JSON.stringify(email)})`,"session after reload");
   await click("Open project"); await waitFor("document.body.innerText.includes('Project workspace')","reopened project");
   await waitFor("document.querySelectorAll('.track-clip.video').length===1","persisted clip");
-  await evaluate("document.querySelector('details.graph-preview summary')?.click()");
-  graph=JSON.parse(await evaluate("document.querySelector('details.graph-preview pre')?.innerText||'null'"));
+  await evaluate("(function(){var e=document.querySelector('details.graph-preview summary');if(e)e.click()})()");
+  graph=JSON.parse(await evaluate("(function(){var e=document.querySelector('details.graph-preview pre');return e?e.innerText:'null'})()"));
   assert.ok(Math.abs(graph.clips[0].source_start-.25)<.02,"source trim not persisted");
   assert.ok(Math.abs(graph.clips[0].timeline_start-.5)<.02,"clip position not persisted");
   await waitFor("window.__jodivk.mediaId","media ID");
