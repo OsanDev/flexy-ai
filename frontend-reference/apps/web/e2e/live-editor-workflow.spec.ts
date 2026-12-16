@@ -98,6 +98,20 @@ test("live browser workflow: register, upload media, edit timeline and download 
     expect(editedClip.duration).toBeCloseTo(1.75, 2);
     expect(editedClip.timeline_start).toBeCloseTo(0.5, 2);
 
+    // Prove the applied edit—not only the original clip—survives a fresh app load.
+    await page.reload();
+    await expect(page.getByText(email)).toBeVisible();
+    await page.getByRole("button", { name: "Open project" }).click();
+    await expect(page.getByText("Project workspace")).toBeVisible();
+    await expect(page.locator(".track-clip.video")).toHaveCount(1, { timeout: 20_000 });
+    await page.locator("details.graph-preview").locator("summary").click();
+    const reloadedGraph = await page.locator("details.graph-preview pre").innerText();
+    const reloadedClip = JSON.parse(reloadedGraph).clips[0] as { source_start: number; duration: number; timeline_start: number };
+    expect(reloadedClip.source_start).toBeCloseTo(0.25, 2);
+    expect(reloadedClip.duration).toBeCloseTo(1.75, 2);
+    expect(reloadedClip.timeline_start).toBeCloseTo(0.5, 2);
+    await expect(page.getByText("All changes saved")).toBeVisible({ timeout: 20_000 });
+
     await expect.poll(() => uploadedMediaId).not.toBe("");
     await page.getByRole("button", { name: "Advanced JSON" }).click();
     await page.getByLabel("Render graph (JSON)").fill(JSON.stringify({
