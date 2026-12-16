@@ -86,8 +86,24 @@ jobs:
             sleep 2
           done
           if [ -z "$api_origin" ]; then cat "$RUNNER_TEMP/cloudflared.log"; exit 1; fi
+          # Quick Tunnel DNS can lag behind cloudflared printing its public URL.
+          # Do not export the endpoint until the runner can resolve it and reach the backend.
+          endpoint_ready=""
+          for attempt in $(seq 1 90); do
+            if curl --fail --silent --show-error --connect-timeout 5 --max-time 10 "$api_origin/api/health" >/dev/null 2>&1; then
+              endpoint_ready="1"
+              break
+            fi
+            sleep 2
+          done
+          if [ "$endpoint_ready" != "1" ]; then
+            echo "Temporary HTTPS tunnel did not become reachable within 3 minutes."
+            echo "cloudflared diagnostics:"
+            cat "$RUNNER_TEMP/cloudflared.log"
+            exit 1
+          fi
           echo "ANDROID_TEST_API_BASE_URL=$api_origin" >> "$GITHUB_ENV"
-          echo "Disposable Android backend started with temporary HTTPS endpoint."
+          echo "Disposable Android backend and temporary HTTPS endpoint are reachable."
       - name: Validate isolated test API origin for Android
         working-directory: frontend-reference/apps/web
         run: |
@@ -309,7 +325,7 @@ jobs:
         run: |
           if [ -f "$RUNNER_TEMP/cloudflared.pid" ]; then kill "$(cat "$RUNNER_TEMP/cloudflared.pid")" 2>/dev/null || true; fi
           docker rm -f jodivk-android-ci-backend 2>/dev/null || true
-          rm -rf "$RUNNER_TEMP/jodivk-android-test-data"
+          sudo rm -rf "$RUNNER_TEMP/jodivk-android-test-data"
       - name: Archive Android debug artifacts
         if: success()
         working-directory: frontend-reference/apps/web/android
