@@ -103,6 +103,22 @@ fi
 
 echo "PASS: FLEXY AI sign-in screen rendered in Android WebView"
 
+echo "Connecting to the packaged Android WebView for full editor acceptance..."
+adb forward tcp:9222 "localabstract:webview_devtools_remote_$pid"
+for attempt in $(seq 1 30); do
+  if curl --fail --silent http://127.0.0.1:9222/json >/dev/null; then break; fi
+  if [[ "$attempt" -eq 30 ]]; then
+    echo "Android WebView DevTools endpoint did not become available"
+    adb logcat -d -t 2500 || true
+    exit 1
+  fi
+  sleep 2
+done
+(
+  cd frontend-reference/apps/web
+  node scripts/android-webview-editor-smoke.mjs
+)
+
 # Preserve lightweight emulator evidence for debugging and review.
 mkdir -p artifacts/android-emulator
 adb exec-out screencap -p > artifacts/android-emulator/sign-in-screen.png
