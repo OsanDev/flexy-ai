@@ -80,12 +80,17 @@ test("mocked browser workflow: sign in, import, edit, autosave and download rend
   await page.getByRole("button", { name: "Add video clip +" }).click();
   await expect(page.locator(".track-clip.video")).toHaveCount(1);
 
+  // Wait for cloud autosave before undo/redo; rapid history actions can coalesce
+  // inside the editor's autosave debounce and cancel the first pending write.
+  await expect.poll(
+    () => savedDocuments.some((doc) => Array.isArray(doc.videoClips) && doc.videoClips.length === 1),
+    { message: "The inserted clip must be persisted to the mocked cloud project", timeout: 15_000 },
+  ).toBeTruthy();
+  await expect(page.getByText("All changes saved")).toBeVisible();
   await page.getByRole("button", { name: /undo/i }).click();
   await expect(page.locator(".track-clip.video")).toHaveCount(0);
   await page.getByRole("button", { name: /redo/i }).click();
   await expect(page.locator(".track-clip.video")).toHaveCount(1);
-  await expect.poll(() => savedDocuments.some((doc) => Array.isArray(doc.videoClips) && doc.videoClips.length === 1)).toBeTruthy();
-  await expect(page.getByText("All changes saved")).toBeVisible();
 
   await page.getByRole("button", { name: "Start export" }).click();
   await expect.poll(() => renderStarted).toBeTruthy();
