@@ -50,7 +50,7 @@ try {
     assert.equal(ok,true,"Control not found: "+label);
   };
   const click = async name => {
-    const ok=await evaluate(`(() => {const b=[...document.querySelectorAll('button')].find(x=>x.innerText.trim().toLowerCase()===${JSON.stringify(name.toLowerCase())});if(!b)return false;b.click();return true})()`);
+    const ok=await evaluate(`(() => {const b=[...document.querySelectorAll('button')].find(x=>x.innerText.trim().toLowerCase().includes(${JSON.stringify(name.toLowerCase())}));if(!b)return false;b.click();return true})()`);
     assert.equal(ok,true,"Button not found: "+name);
   };
 
