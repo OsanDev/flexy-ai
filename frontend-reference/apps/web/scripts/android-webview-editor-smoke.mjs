@@ -55,7 +55,7 @@ try {
   };
 
   await send("Runtime.enable"); await send("Page.enable");
-  const hookResult = await evaluate(`(() => { try { window.__jodivk={mediaId:"",render:null}; const originalFetch=window.fetch; if(typeof originalFetch!=="function") return "fetch-unavailable"; window.fetch=async (...args) => { const response=await originalFetch.apply(window,args); try { const request=args[0]; const url=new URL(typeof request==="string"?request:request.url,location.href); const method=(args[1]?.method || request?.method || "GET").toUpperCase(); if(method==="POST" && url.pathname.endsWith("/media")) response.clone().json().then(data=>window.__jodivk.mediaId=data.id||"").catch(()=>{}); if(url.pathname.startsWith("/api/renders/") && !url.pathname.endsWith("/download")) response.clone().json().then(data=>window.__jodivk.render=data).catch(()=>{}); } catch(error) { window.__jodivk.hookError=String(error); } return response; }; return "hook-installed"; } catch(error) { return "hook-error: "+String(error); } })()`);
+  const hookResult = await evaluate(`(() => { try { window.__jodivk={mediaId:"",render:null}; const originalFetch=window.fetch; if(typeof originalFetch!=="function") return "fetch-unavailable"; window.fetch=async (...args) => { const response=await originalFetch.apply(window,args); try { const request=args[0]; const url=new URL(typeof request==="string"?request:request.url,location.href); const method=((args[1] && args[1].method) || (request && request.method) || "GET").toUpperCase(); if(method==="POST" && url.pathname.endsWith("/media")) response.clone().json().then(data=>window.__jodivk.mediaId=data.id||"").catch(()=>{}); if(url.pathname.startsWith("/api/renders/") && !url.pathname.endsWith("/download")) response.clone().json().then(data=>window.__jodivk.render=data).catch(()=>{}); } catch(error) { window.__jodivk.hookError=String(error); } return response; }; return "hook-installed"; } catch(error) { return "hook-error: "+String(error); } })()`);
   assert.equal(hookResult,"hook-installed","Could not install WebView network observer: "+hookResult);
   await waitFor("document.body.innerText.includes('Sign in to continue')","sign-in screen");
   await setControl("Email",email); await setControl("Password","jodivk-android-ci-password-2026"); await click("Create account");
@@ -72,8 +72,8 @@ try {
   await setControl("Editing command","trim first 0.25 seconds then move clip 1 to 0.5 seconds"); await click("Create edit plan");
   await waitFor("document.body.innerText.includes('Prepared 2 ordered step(s) with 2 edit(s).')","edit plan");
   await click("Apply edits"); await waitFor("document.body.innerText.includes('All changes saved')","edited save");
-  await evaluate("document.querySelector('details.graph-preview summary')?.click()");
-  let graph=JSON.parse(await evaluate("document.querySelector('details.graph-preview pre')?.innerText||'null'"));
+  await evaluate("(function(){var e=document.querySelector('details.graph-preview summary');if(e)e.click()})()");
+  let graph=JSON.parse(await evaluate("(function(){var e=document.querySelector('details.graph-preview pre');return e?e.innerText:'null'})()"));
   assert.ok(Math.abs(graph.clips[0].source_start-.25)<.02); assert.ok(Math.abs(graph.clips[0].duration-1.75)<.02); assert.ok(Math.abs(graph.clips[0].timeline_start-.5)<.02);
   await send("Page.reload");
   await waitFor(`document.body.innerText.includes(${JSON.stringify(email)})`,"session after reload");
@@ -87,13 +87,13 @@ try {
   const mediaId=await evaluate("window.__jodivk.mediaId");
   await click("Advanced JSON");
   await setControl("Render graph (JSON)",JSON.stringify({clips:[{media_id:mediaId,source_start:0,duration:1,timeline_start:0}],audio_clips:[],captions:[],width:640,height:360,frame_rate:24,video_bitrate:"2M"}));
-  await click("Start export"); await waitFor("window.__jodivk.render?.status==='completed'","MP4 render",90000);
+  await click("Start export"); await waitFor("window.__jodivk.render && window.__jodivk.render.status==='completed'","MP4 render",90000);
   const render=await evaluate("window.__jodivk.render");
   const encoded=await evaluate(`(async id=>{const r=await fetch('/api/renders/'+id+'/download',{credentials:'include'});if(!r.ok)throw new Error('MP4 download HTTP '+r.status);const b=new Uint8Array(await r.arrayBuffer());let s='';for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode(...b.subarray(i,i+32768));return btoa(s)})(${JSON.stringify(render.id)})`);
   const bytes=Buffer.from(encoded,"base64"); writeFileSync(output,bytes);
   assert.equal(bytes.toString("ascii",4,8),"ftyp","Export is not MP4");
   const probe=JSON.parse(execFileSync("ffprobe",["-v","error","-select_streams","v:0","-show_entries","stream=codec_name","-show_entries","format=duration","-of","json",output],{encoding:"utf8"}));
-  assert.equal(probe.streams?.[0]?.codec_name,"h264"); assert.ok(Number(probe.format?.duration)>.8);
+  assert.equal(probe.streams && probe.streams[0] && probe.streams[0].codec_name,"h264"); assert.ok(Number(probe.format && probe.format.duration)>.8);
   console.log("PASS: Android WebView registration, upload, timeline editing, persistence and real MP4 export");
 } finally {
   try{unlinkSync(source)}catch{} try{unlinkSync(output)}catch{}
