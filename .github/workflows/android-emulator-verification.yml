@@ -103,9 +103,9 @@ jobs:
             throw new Error("VITE_API_BASE_URL must be an HTTPS origin only, without credentials, path, query, or fragment.");
           }
           if (api.hostname === "flexy-ai-backend-production.up.railway.app") {
-  throw new Error("The Android emulator workflow must never target the production backend. Configure a dedicated isolated test backend.");
-}
-console.log("Android isolated test API origin validated:", api.origin);
+            throw new Error("The Android emulator workflow must never target the production backend. Configure a dedicated isolated test backend.");
+          }
+          console.log("Android isolated test API origin validated:", api.origin);
 
           // Confirm the isolated test backend is reachable before packaging the emulator APK.
           const health = await fetch(`${api.origin}/api/health`, {
