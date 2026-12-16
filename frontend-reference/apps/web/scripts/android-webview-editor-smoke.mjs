@@ -1,91 +1,100 @@
-import { chromium, expect } from "@playwright/test";
+import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync, unlinkSync } from "node:fs";
+import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+// Android WebView implements the page-level CDP domains but not the desktop
+// Browser.setDownloadBehavior command used by Playwright connectOverCDP.
 const email = `android-ci-${Date.now()}@example.test`;
 const source = join(tmpdir(), `jodivk-${Date.now()}.webm`);
-let mediaId = "";
-let render = null;
+const output = join(tmpdir(), `jodivk-${Date.now()}.mp4`);
 execFileSync("ffmpeg", ["-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size=640x360:rate=24:duration=2","-c:v","libvpx","-deadline","realtime","-cpu-used","8",source], {stdio:"pipe"});
-let browser;
+
+let socket;
+let seq = 0;
+const pending = new Map();
 try {
-  browser = await chromium.connectOverCDP("http://127.0.0.1:9222");
-  const page = browser.contexts()[0]?.pages().find(p => p.url().startsWith("https://localhost"));
-  if (!page) throw new Error("Packaged Capacitor WebView is not available through DevTools");
-  page.on("response", async r => {
-    try {
-      const u = new URL(r.url());
-      if (r.request().method()==="POST" && u.pathname.endsWith("/media")) mediaId = (await r.json()).id || mediaId;
-      if (r.request().method()==="GET" && u.pathname.startsWith("/api/renders/") && !u.pathname.endsWith("/download")) render = await r.json();
-    } catch {}
+  const targets = await (await fetch("http://127.0.0.1:9222/json/list")).json();
+  const target = targets.find(x => x.type === "page" && x.url.startsWith("https://localhost"));
+  if (!target?.webSocketDebuggerUrl) throw new Error("Android WebView DevTools page target not found");
+  socket = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve,reject) => {
+    socket.addEventListener("open",resolve,{once:true});
+    socket.addEventListener("error",reject,{once:true});
   });
-  await expect(page.getByRole("heading",{name:"Sign in to continue"})).toBeVisible({timeout:30000});
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill("jodivk-android-ci-password-2026");
-  await page.getByRole("button",{name:/create account/i}).click();
-  await expect(page.getByText(email)).toBeVisible({timeout:30000});
-  await page.getByLabel("New project name").fill("Android editor acceptance");
-  await page.getByRole("button",{name:/create project/i}).click();
-  await expect(page.getByText("Project workspace")).toBeVisible({timeout:30000});
-  const mediaBase64 = readFileSync(source).toString("base64");
-  await page.locator('input[type="file"]').evaluate((input, encoded) => {
-    const raw = atob(encoded);
-    const bytes = Uint8Array.from(raw, ch => ch.charCodeAt(0));
-    const file = new File([bytes], "android-fixture.webm", { type: "video/webm" });
-    const transfer = new DataTransfer();
-    transfer.items.add(file);
-    input.files = transfer.files;
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-  }, mediaBase64);
-  await expect(page.getByText("Imported 1 of 1 files.")).toBeVisible({timeout:45000});
-  await page.getByLabel("Video / image asset").selectOption({index:1});
-  await page.getByRole("button",{name:"Add video clip +"}).click();
-  await expect(page.locator(".track-clip.video")).toHaveCount(1);
-  await expect(page.getByText("All changes saved")).toBeVisible({timeout:30000});
-  await page.getByRole("textbox",{name:"Editing command"}).fill("trim first 0.25 seconds then move clip 1 to 0.5 seconds");
-  await page.getByRole("button",{name:"Create edit plan"}).click();
-  await expect(page.getByText("Prepared 2 ordered step(s) with 2 edit(s).")).toBeVisible();
-  await page.getByRole("button",{name:"Apply edits"}).click();
-  await expect(page.getByText("All changes saved")).toBeVisible({timeout:30000});
-  await page.locator("details.graph-preview summary").click();
-  let graph = JSON.parse(await page.locator("details.graph-preview pre").innerText());
-  expect(graph.clips[0].source_start).toBeCloseTo(0.25,2);
-  expect(graph.clips[0].duration).toBeCloseTo(1.75,2);
-  expect(graph.clips[0].timeline_start).toBeCloseTo(0.5,2);
-  await page.reload();
-  await expect(page.getByText(email)).toBeVisible({timeout:30000});
-  await page.getByRole("button",{name:"Open project"}).click();
-  await expect(page.getByText("Project workspace")).toBeVisible({timeout:30000});
-  await expect(page.locator(".track-clip.video")).toHaveCount(1);
-  await page.locator("details.graph-preview summary").click();
-  graph = JSON.parse(await page.locator("details.graph-preview pre").innerText());
-  expect(graph.clips[0].source_start).toBeCloseTo(0.25,2);
-  expect(graph.clips[0].timeline_start).toBeCloseTo(0.5,2);
-  await expect.poll(()=>mediaId).not.toBe("");
-  await page.getByRole("button",{name:"Advanced JSON"}).click();
-  await page.getByLabel("Render graph (JSON)").fill(JSON.stringify({clips:[{media_id:mediaId,source_start:0,duration:1,timeline_start:0}],audio_clips:[],captions:[],width:640,height:360,frame_rate:24,video_bitrate:"2M"}));
-  await page.getByRole("button",{name:"Start export"}).click();
-  await expect.poll(()=>render?.status==="completed"?"completed":render?JSON.stringify(render):"pending",{timeout:90000}).toBe("completed");
-  await page.getByRole("button",{name:"Download MP4"}).click();
-  const encodedMp4 = await page.evaluate(async (renderId) => {
-    const response = await fetch("/api/renders/" + renderId + "/download", { credentials: "include" });
-    if (!response.ok) throw new Error("MP4 download returned HTTP " + response.status);
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    let binary = "";
-    for (let offset = 0; offset < bytes.length; offset += 0x8000) binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
-    return btoa(binary);
-  }, render.id);
-  const path = join(tmpdir(), "jodivk-android-export-" + Date.now() + ".mp4");
-  const bytes = Buffer.from(encodedMp4, "base64");
-  await import("node:fs").then(({writeFileSync}) => writeFileSync(path, bytes));
-  expect(bytes.toString("ascii",4,8)).toBe("ftyp");
-  const probe=JSON.parse(execFileSync("ffprobe",["-v","error","-select_streams","v:0","-show_entries","stream=codec_name","-show_entries","format=duration","-of","json",path],{encoding:"utf8"}));
-  expect(probe.streams?.[0]?.codec_name).toBe("h264");
-  expect(Number(probe.format?.duration)).toBeGreaterThan(0.8);
+  socket.addEventListener("message", event => {
+    const msg = JSON.parse(event.data);
+    if (!msg.id || !pending.has(msg.id)) return;
+    const p = pending.get(msg.id); pending.delete(msg.id);
+    msg.error ? p.reject(new Error(msg.error.message)) : p.resolve(msg.result);
+  });
+  const send = (method,params={}) => new Promise((resolve,reject) => {
+    const id = ++seq; pending.set(id,{resolve,reject});
+    socket.send(JSON.stringify({id,method,params}));
+    const timer = setTimeout(() => { if(pending.has(id)){pending.delete(id);reject(new Error("CDP timeout: "+method));}},30000);
+    pending.get(id).timer = timer;
+  });
+  const evaluate = async expression => {
+    const r = await send("Runtime.evaluate",{expression,awaitPromise:true,returnByValue:true});
+    if(r.exceptionDetails) throw new Error(r.exceptionDetails.text || "WebView JavaScript evaluation failed");
+    return r.result?.value;
+  };
+  const waitFor = async (expression,label,timeout=30000) => {
+    const end=Date.now()+timeout;
+    while(Date.now()<end){if(await evaluate(expression))return;await new Promise(r=>setTimeout(r,300));}
+    throw new Error("Timed out waiting for "+label);
+  };
+  const setControl = async (label,value) => {
+    const ok=await evaluate(`(() => {const l=[...document.querySelectorAll('label')].find(x=>x.innerText.trim().toLowerCase()===${JSON.stringify(label.toLowerCase())});const e=l&&(l.control||l.querySelector('input,textarea,select'));if(!e)return false;const d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value')?.set;d?d.call(e,${JSON.stringify(value)}):e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+    assert.equal(ok,true,"Control not found: "+label);
+  };
+  const click = async name => {
+    const ok=await evaluate(`(() => {const b=[...document.querySelectorAll('button')].find(x=>x.innerText.trim().toLowerCase()===${JSON.stringify(name.toLowerCase())});if(!b)return false;b.click();return true})()`);
+    assert.equal(ok,true,"Button not found: "+name);
+  };
+
+  await send("Runtime.enable"); await send("Page.enable");
+  await evaluate(`(() => {window.__jodivk={mediaId:"",render:null};const f=window.fetch.bind(window);window.fetch=async(...a)=>{const r=await f(...a);try{const u=new URL(a[0] instanceof Request?a[0].url:a[0],location.href);const m=(a[1]?.method||(a[0] instanceof Request?a[0].method:"GET")).toUpperCase();if(m==="POST"&&u.pathname.endsWith("/media"))r.clone().json().then(x=>window.__jodivk.mediaId=x.id||"");if(u.pathname.startsWith("/api/renders/")&&!u.pathname.endsWith("/download"))r.clone().json().then(x=>window.__jodivk.render=x)}catch{}return r}})()`);
+  await waitFor("document.body.innerText.includes('Sign in to continue')","sign-in screen");
+  await setControl("Email",email); await setControl("Password","jodivk-android-ci-password-2026"); await click("Create account");
+  await waitFor(`document.body.innerText.includes(${JSON.stringify(email)})`,"account creation");
+  await setControl("New project name","Android editor acceptance"); await click("Create project");
+  await waitFor("document.body.innerText.includes('Project workspace')","project workspace");
+  const b64=readFileSync(source).toString("base64");
+  const attached=await evaluate(`(() => {const i=document.querySelector('input[type=file]');if(!i)return false;const raw=atob(${JSON.stringify(b64)});const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));const file=new File([bytes],"android-fixture.webm",{type:"video/webm"});const dt=new DataTransfer();dt.items.add(file);i.files=dt.files;i.dispatchEvent(new Event("change",{bubbles:true}));return true})()`);
+  assert.equal(attached,true,"Media file input not found");
+  await waitFor("document.body.innerText.includes('Imported 1 of 1 files.')","media upload",45000);
+  await evaluate("(() => {const s=document.querySelector('select[aria-label=\"Video / image asset\"]');if(!s||s.options.length<2)return false;s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+  await click("Add video clip +"); await waitFor("document.querySelectorAll('.track-clip.video').length===1","clip insertion");
+  await waitFor("document.body.innerText.includes('All changes saved')","initial save");
+  await setControl("Editing command","trim first 0.25 seconds then move clip 1 to 0.5 seconds"); await click("Create edit plan");
+  await waitFor("document.body.innerText.includes('Prepared 2 ordered step(s) with 2 edit(s).')","edit plan");
+  await click("Apply edits"); await waitFor("document.body.innerText.includes('All changes saved')","edited save");
+  await evaluate("document.querySelector('details.graph-preview summary')?.click()");
+  let graph=JSON.parse(await evaluate("document.querySelector('details.graph-preview pre')?.innerText||'null'"));
+  assert.ok(Math.abs(graph.clips[0].source_start-.25)<.02); assert.ok(Math.abs(graph.clips[0].duration-1.75)<.02); assert.ok(Math.abs(graph.clips[0].timeline_start-.5)<.02);
+  await send("Page.reload");
+  await waitFor(`document.body.innerText.includes(${JSON.stringify(email)})`,"session after reload");
+  await click("Open project"); await waitFor("document.body.innerText.includes('Project workspace')","reopened project");
+  await waitFor("document.querySelectorAll('.track-clip.video').length===1","persisted clip");
+  await evaluate("document.querySelector('details.graph-preview summary')?.click()");
+  graph=JSON.parse(await evaluate("document.querySelector('details.graph-preview pre')?.innerText||'null'"));
+  assert.ok(Math.abs(graph.clips[0].source_start-.25)<.02,"source trim not persisted");
+  assert.ok(Math.abs(graph.clips[0].timeline_start-.5)<.02,"clip position not persisted");
+  await waitFor("window.__jodivk.mediaId","media ID");
+  const mediaId=await evaluate("window.__jodivk.mediaId");
+  await click("Advanced JSON");
+  await setControl("Render graph (JSON)",JSON.stringify({clips:[{media_id:mediaId,source_start:0,duration:1,timeline_start:0}],audio_clips:[],captions:[],width:640,height:360,frame_rate:24,video_bitrate:"2M"}));
+  await click("Start export"); await waitFor("window.__jodivk.render?.status==='completed'","MP4 render",90000);
+  const render=await evaluate("window.__jodivk.render");
+  const encoded=await evaluate(`(async id=>{const r=await fetch('/api/renders/'+id+'/download',{credentials:'include'});if(!r.ok)throw new Error('MP4 download HTTP '+r.status);const b=new Uint8Array(await r.arrayBuffer());let s='';for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode(...b.subarray(i,i+32768));return btoa(s)})(${JSON.stringify(render.id)})`);
+  const bytes=Buffer.from(encoded,"base64"); writeFileSync(output,bytes);
+  assert.equal(bytes.toString("ascii",4,8),"ftyp","Export is not MP4");
+  const probe=JSON.parse(execFileSync("ffprobe",["-v","error","-select_streams","v:0","-show_entries","stream=codec_name","-show_entries","format=duration","-of","json",output],{encoding:"utf8"}));
+  assert.equal(probe.streams?.[0]?.codec_name,"h264"); assert.ok(Number(probe.format?.duration)>.8);
   console.log("PASS: Android WebView registration, upload, timeline editing, persistence and real MP4 export");
 } finally {
-  try { unlinkSync(source); } catch {}
-  if (browser) await browser.close();
+  try{unlinkSync(source)}catch{} try{unlinkSync(output)}catch{}
+  if(socket&&socket.readyState===WebSocket.OPEN)socket.close();
 }
