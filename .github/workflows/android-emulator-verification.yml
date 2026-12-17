@@ -237,6 +237,45 @@ jobs:
           PY
           npx cap sync android
 
+          # Capacitor's https://localhost page calls the separately hosted API.
+          # Android WebView blocks third-party cookies by default, even when the
+          # API correctly sets Secure; SameSite=None cookies. Enable them only
+          # in this app WebView; the cookies remain scoped to the API hostname.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          candidates = list(Path("android/app/src/main/java").rglob("MainActivity.java"))
+          if len(candidates) != 1:
+              raise SystemExit(f"Expected exactly one Java MainActivity, found {len(candidates)}")
+          path = candidates[0]
+          source = path.read_text()
+          if "setAcceptThirdPartyCookies" not in source:
+              package = re.search(r"^package [^;]+;\\s*", source, re.M)
+              if not package:
+                  raise SystemExit("MainActivity package declaration not found")
+              imports = "\\nimport android.os.Bundle;\\nimport android.webkit.CookieManager;\\nimport android.webkit.WebView;"
+              source = source[:package.end()] + imports + source[package.end():]
+              class_open = re.search(r"public class MainActivity extends BridgeActivity\\s*\\{", source)
+              if not class_open:
+                  raise SystemExit("Unexpected Capacitor MainActivity template")
+              method = """
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  WebView webView = getBridge().getWebView();
+                  if (webView == null) {
+                      throw new IllegalStateException("Capacitor WebView is not initialized");
+                  }
+                  CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
+              }
+          """
+              source = source[:class_open.end()] + method + source[class_open.end():]
+              path.write_text(source)
+          if "CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)" not in source:
+              raise SystemExit("Android WebView third-party cookie support was not configured")
+          print(f"Configured API-host-scoped session cookies in {path}")
+          PY
+
       - name: Verify Android backup protections
         working-directory: frontend-reference/apps/web
         run: |
