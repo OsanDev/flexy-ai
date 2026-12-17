@@ -250,12 +250,12 @@ jobs:
           path = candidates[0]
           source = path.read_text()
           if "setAcceptThirdPartyCookies" not in source:
-              package = re.search(r"^package [^;]+;\\s*", source, re.M)
+              package = re.search(r"^package [^;]+;\s*", source, re.M)
               if not package:
                   raise SystemExit("MainActivity package declaration not found")
-              imports = "\\nimport android.os.Bundle;\\nimport android.webkit.CookieManager;\\nimport android.webkit.WebView;"
+              imports = "\nimport android.os.Bundle;\nimport android.webkit.CookieManager;\nimport android.webkit.WebView;"
               source = source[:package.end()] + imports + source[package.end():]
-              class_open = re.search(r"public class MainActivity extends BridgeActivity\\s*\\{", source)
+              class_open = re.search(r"public class MainActivity extends BridgeActivity\s*\{", source)
               if not class_open:
                   raise SystemExit("Unexpected Capacitor MainActivity template")
               method = """
