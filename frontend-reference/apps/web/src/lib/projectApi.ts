@@ -29,6 +29,22 @@ export interface ProjectSummary {
   id: string; name: string; revision: number; created_at: string; updated_at: string;
   folder_name?: string; is_favorite?: boolean | number;
 }
+function createProjectId(): string {
+  // crypto.randomUUID is missing in some Android System WebView versions.
+  // getRandomValues is available in secure contexts and is sufficient to
+  // generate an RFC 4122 version-4 UUID without falling back to weak randomness.
+  const cryptoApi = globalThis.crypto;
+  if (typeof cryptoApi.randomUUID === "function") return cryptoApi.randomUUID();
+  if (typeof cryptoApi.getRandomValues !== "function") {
+    throw new Error("Secure project ID generation is unavailable in this browser. Update Android System WebView and try again.");
+  }
+  const bytes = cryptoApi.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 export const projectApi = {
   // Backward-compatible signature: list(search) still accepts a plain search string.
   list(filters: {search?:string; folder?:string; favoritesOnly?:boolean; sort?:string} | string = {}) {
@@ -47,7 +63,7 @@ export const projectApi = {
     }, true);
   },
   create(name: string) {
-    const id = crypto.randomUUID();
+    const id = createProjectId();
     return request<{id:string;name:string;revision:number}>("/api/projects", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, project: { id, assets: [], tracks: [], timeline_document: {
