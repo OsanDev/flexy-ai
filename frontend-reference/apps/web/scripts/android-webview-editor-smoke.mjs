@@ -60,8 +60,14 @@ try {
   await waitFor("document.body.innerText.includes('Sign in to continue')","sign-in screen");
   await setControl("Email",email); await setControl("Password","jodivk-android-ci-password-2026"); await click("Create account");
   await waitFor(`document.body.innerText.includes(${JSON.stringify(email)})`,"account creation");
+  // React state can show the account immediately after registration. Verify
+  // that Android WebView also retained the API's cross-origin session cookie.
+  const session = await evaluate("(async()=>{const r=await fetch('/api/auth/me',{credentials:'include'});return {status:r.status,body:await r.clone().json().catch(()=>({}))}})()");
+  assert.equal(session.status,200,"Android WebView did not retain the authenticated API session: "+JSON.stringify(session));
   await setControl("New project name","Android editor acceptance"); await click("Create project");
-  await waitFor("document.body.innerText.includes('Project workspace')","project workspace");
+  await waitFor("document.body.innerText.includes('Project workspace') || !!document.querySelector('[role=alert]')","project creation or visible error");
+  const workspaceState = await evaluate("({workspace:document.body.innerText.includes('Project workspace'),alerts:[...document.querySelectorAll('[role=alert]')].map(x=>x.innerText),body:document.body.innerText.slice(-3000)})");
+  assert.equal(workspaceState.workspace,true,"Project did not open: "+JSON.stringify(workspaceState));
   const b64=readFileSync(source).toString("base64");
   const attached=await evaluate(`(() => {const i=document.querySelector('input[type=file]');if(!i)return false;const raw=atob(${JSON.stringify(b64)});const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));const file=new File([bytes],"android-fixture.webm",{type:"video/webm"});const dt=new DataTransfer();dt.items.add(file);i.files=dt.files;i.dispatchEvent(new Event("change",{bubbles:true}));return true})()`);
   assert.equal(attached,true,"Media file input not found");
