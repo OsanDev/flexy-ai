@@ -77,40 +77,57 @@ jobs:
           done
           curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o "$RUNNER_TEMP/cloudflared"
           chmod +x "$RUNNER_TEMP/cloudflared"
-          # Prefer HTTP/2 over QUIC for hosted-runner egress compatibility.
-          nohup "$RUNNER_TEMP/cloudflared" --no-autoupdate tunnel --protocol http2 --url http://127.0.0.1:8000 > "$RUNNER_TEMP/cloudflared.log" 2>&1 &
-          echo $! > "$RUNNER_TEMP/cloudflared.pid"
-          api_origin=""
-          for attempt in $(seq 1 90); do
-            api_origin="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$RUNNER_TEMP/cloudflared.log" | head -n 1 || true)"
-            if [ -n "$api_origin" ]; then break; fi
-            sleep 2
-          done
-          if [ -z "$api_origin" ]; then cat "$RUNNER_TEMP/cloudflared.log"; exit 1; fi
-          # A printed Quick Tunnel URL is not proof of ingress reachability.
-          # Capture DNS, TLS and HTTP diagnostics while waiting; never export an
-          # endpoint that has not returned the isolated backend health response.
+          # Quick Tunnel hostnames can occasionally be published before their DNS
+          # records are resolvable from the runner. Rotate to a fresh tunnel rather
+          # than waiting three minutes on one unusable hostname.
           endpoint_ready=""
+          api_origin=""
           last_probe=""
-          for attempt in $(seq 1 90); do
-            last_probe="$(curl --silent --show-error --connect-timeout 5 --max-time 10 -w ' HTTP_STATUS=%{http_code} REMOTE_IP=%{remote_ip}' "$api_origin/api/health" 2>&1 || true)"
-            if printf '%s' "$last_probe" | grep -q '"status":"ok"'; then
-              endpoint_ready="1"
-              break
+          for tunnel_attempt in 1 2 3; do
+            if [ -f "$RUNNER_TEMP/cloudflared.pid" ]; then
+              kill "$(cat "$RUNNER_TEMP/cloudflared.pid")" 2>/dev/null || true
+              sleep 2
             fi
-            sleep 2
+            : > "$RUNNER_TEMP/cloudflared.log"
+            # Prefer HTTP/2 over QUIC for hosted-runner egress compatibility.
+            nohup "$RUNNER_TEMP/cloudflared" --no-autoupdate tunnel --protocol http2 --url http://127.0.0.1:8000 > "$RUNNER_TEMP/cloudflared.log" 2>&1 &
+            echo $! > "$RUNNER_TEMP/cloudflared.pid"
+            tunnel_url=""
+            for attempt in $(seq 1 30); do
+              tunnel_url="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$RUNNER_TEMP/cloudflared.log" | head -n 1 || true)"
+              if [ -n "$tunnel_url" ]; then break; fi
+              sleep 2
+            done
+            if [ -z "$tunnel_url" ]; then
+              echo "Quick Tunnel attempt $tunnel_attempt did not produce a URL."
+              continue
+            fi
+            echo "Checking disposable backend through Quick Tunnel attempt $tunnel_attempt."
+            for attempt in $(seq 1 30); do
+              last_probe="$(curl --silent --show-error --connect-timeout 5 --max-time 10 -w ' HTTP_STATUS=%{http_code} REMOTE_IP=%{remote_ip}' "$tunnel_url/api/health" 2>&1 || true)"
+              if printf '%s' "$last_probe" | grep -q '"status":"ok"'; then
+                api_origin="$tunnel_url"
+                endpoint_ready="1"
+                break
+              fi
+              sleep 2
+            done
+            if [ "$endpoint_ready" = "1" ]; then break; fi
+            echo "Quick Tunnel attempt $tunnel_attempt was not reachable: $last_probe"
           done
           if [ "$endpoint_ready" != "1" ]; then
-            echo "Temporary HTTPS tunnel did not return the isolated backend health response within 3 minutes."
+            echo "No temporary HTTPS tunnel returned the isolated backend health response after 3 fresh attempts."
             echo "Last public health probe: $last_probe"
             echo "DNS lookup:"
-            getent ahosts "$(printf '%s' "$api_origin" | sed 's#https://##')" || true
+            if [ -n "$api_origin" ]; then
+              getent ahosts "$(printf '%s' "$api_origin" | sed 's#https://##')" || true
+            fi
             echo "cloudflared diagnostics:"
             cat "$RUNNER_TEMP/cloudflared.log"
             exit 1
           fi
-          echo "ANDROID_TEST_API_BASE_URL=$api_origin" >> "$GITHUB_ENV"
           echo "Disposable Android backend and temporary HTTPS endpoint are reachable."
+          echo "ANDROID_TEST_API_BASE_URL=$api_origin" >> "$GITHUB_ENV"          echo "Disposable Android backend and temporary HTTPS endpoint are reachable."
       - name: Validate isolated test API origin for Android
         working-directory: frontend-reference/apps/web
         run: |
