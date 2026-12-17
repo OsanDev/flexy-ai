@@ -103,7 +103,9 @@ jobs:
               continue
             fi
             echo "Checking disposable backend through Quick Tunnel attempt $tunnel_attempt."
-            for attempt in $(seq 1 30); do
+            # Quick Tunnel DNS publication can lag tunnel creation. Give each
+            # hostname up to three minutes to propagate before rotating it.
+            for attempt in $(seq 1 90); do
               last_probe="$(curl --silent --show-error --connect-timeout 5 --max-time 10 -w ' HTTP_STATUS=%{http_code} REMOTE_IP=%{remote_ip}' "$tunnel_url/api/health" 2>&1 || true)"
               if printf '%s' "$last_probe" | grep -q '"status":"ok"'; then
                 api_origin="$tunnel_url"
