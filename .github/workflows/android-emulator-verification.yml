@@ -127,7 +127,7 @@ jobs:
             exit 1
           fi
           echo "Disposable Android backend and temporary HTTPS endpoint are reachable."
-          echo "ANDROID_TEST_API_BASE_URL=$api_origin" >> "$GITHUB_ENV"          echo "Disposable Android backend and temporary HTTPS endpoint are reachable."
+          echo "ANDROID_TEST_API_BASE_URL=$api_origin" >> "$GITHUB_ENV"
       - name: Validate isolated test API origin for Android
         working-directory: frontend-reference/apps/web
         run: |
