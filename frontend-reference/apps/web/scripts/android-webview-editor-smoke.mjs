@@ -73,7 +73,8 @@ try {
   const attached=await evaluate(`(() => {const i=document.querySelector('input[type=file]');if(!i)return false;const raw=atob(${JSON.stringify(b64)});const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));const file=new File([bytes],"android-fixture.webm",{type:"video/webm"});const dt=new DataTransfer();dt.items.add(file);i.files=dt.files;i.dispatchEvent(new Event("change",{bubbles:true}));return true})()`);
   assert.equal(attached,true,"Media file input not found");
   await waitFor("document.body.innerText.includes('Imported 1 of 1 files.')","media upload",90000);
-  await evaluate("(() => {const s=document.querySelector('select[aria-label=\"Video / image asset\"]');if(!s||s.options.length<2)return false;s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}));return true})()");
+  const selectedAsset = await evaluate("(() => {const l=[...document.querySelectorAll('label')].find(x=>x.innerText.trim().startsWith('Video / image asset'));const s=l&&l.querySelector('select');if(!s||s.options.length<2)return {ok:false,label:l?.innerText||null,options:s?.options.length||0};s.selectedIndex=1;s.dispatchEvent(new Event('change',{bubbles:true}));return {ok:true,value:s.value,options:s.options.length}})()");
+  assert.equal(selectedAsset.ok,true,"Could not select uploaded video asset: "+JSON.stringify(selectedAsset));
   await click("Add video clip +"); await waitFor("document.querySelectorAll('.track-clip.video').length===1","clip insertion");
   await waitFor("document.body.innerText.includes('All changes saved')","initial save");
   await setControl("Editing command","trim first 0.25 seconds then move clip 1 to 0.5 seconds"); await click("Create edit plan");
