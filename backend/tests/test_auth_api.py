@@ -129,6 +129,7 @@ def test_session_bound_csrf_works_without_third_party_csrf_cookie(tmp_path, monk
     assert issued.status_code == 200
     token = issued.json()["csrf_token"]
     assert token
+    client.cookies.pop("flexy_csrf", None)
 
     logged_out = client.post(
         "/api/auth/logout",
