@@ -61,6 +61,18 @@ def create_session(db: sqlite3.Connection, user_id: str) -> tuple[str, int]:
     db.commit()
     return token, expires
 
+def set_session_csrf_token(db: sqlite3.Connection, session_token: str, csrf_token: str) -> None:
+    db.execute("UPDATE sessions SET csrf_token=? WHERE token_hash=? AND revoked_at IS NULL",
+               (csrf_token, _digest(session_token)))
+    db.commit()
+
+def resolve_session_csrf_token(db: sqlite3.Connection, session_token: str | None) -> str | None:
+    if not session_token or len(session_token) > 512:
+        return None
+    row = db.execute("SELECT csrf_token FROM sessions WHERE token_hash=? AND revoked_at IS NULL AND expires_at>?",
+                     (_digest(session_token), int(time.time()))).fetchone()
+    return row["csrf_token"] if row and row["csrf_token"] else None
+
 def resolve_session(db: sqlite3.Connection, token: str | None) -> User | None:
     if not token or len(token) > 512:
         return None
