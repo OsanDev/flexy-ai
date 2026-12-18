@@ -5,7 +5,6 @@
  * Backend authentication uses HttpOnly flexy_session + readable flexy_csrf cookies.
  */
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
-const CSRF_COOKIE = "flexy_csrf";
 
 export type RenderStatus =
   | "queued" | "processing" | "cancelling"
@@ -42,10 +41,15 @@ export class RenderApiError extends Error {
   }
 }
 
-function readCookie(name: string): string | null {
-  const prefix = `${name}=`;
-  const item = document.cookie.split("; ").find((part) => part.startsWith(prefix));
-  return item ? decodeURIComponent(item.slice(prefix.length)) : null;
+async function csrfToken(): Promise<string> {
+  // The API CSRF cookie is host-only and cannot be read by the Capacitor
+  // WebView origin. Ask the API for the token bound to this session.
+  const response = await fetch(`${API_BASE}/api/auth/csrf`, { credentials: "include" });
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok || typeof payload.csrf_token !== "string" || !payload.csrf_token) {
+    throw new RenderApiError("Your session security token is missing. Sign in again.", 403);
+  }
+  return payload.csrf_token;
 }
 
 async function request<T>(
@@ -58,11 +62,7 @@ async function request<T>(
     headers.set("Content-Type", "application/json");
   }
   if (csrf) {
-    const token = readCookie(CSRF_COOKIE);
-    if (!token) {
-      throw new RenderApiError("Your session security token is missing. Sign in again.", 403);
-    }
-    headers.set("X-CSRF-Token", token);
+    headers.set("X-CSRF-Token", await csrfToken());
   }
 
   const response = await fetch(`${API_BASE}${path}`, {
