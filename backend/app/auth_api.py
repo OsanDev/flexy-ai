@@ -4,7 +4,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from . import storage
 from .auth_core import (AuthError, InvalidCredentials, authenticate, create_session,
-                        create_user, resolve_session, revoke_session)
+                        create_user, resolve_session, revoke_session,
+                        set_session_csrf_token, resolve_session_csrf_token)
 from .auth_tokens import issue_action_token, consume_email_verification, consume_password_reset
 from .email_delivery import EmailDeliveryError, send_transactional_email
 
@@ -147,9 +148,16 @@ def _origin_check(request: Request):
 
 def _csrf_check(request: Request):
     _origin_check(request)
-    a = request.cookies.get(CSRF, "")
-    b = request.headers.get("x-csrf-token", "")
-    if not a or not b or not hmac.compare_digest(a, b):
+    session_token = request.cookies.get(COOKIE, "")
+    supplied = request.headers.get("x-csrf-token", "")
+    if not session_token or not supplied:
+        raise HTTPException(403, "CSRF validation failed.")
+    db = storage.connect()
+    try:
+        expected = resolve_session_csrf_token(db, session_token)
+    finally:
+        db.close()
+    if not expected or not hmac.compare_digest(expected, supplied):
         raise HTTPException(403, "CSRF validation failed.")
 
 def current_user(request: Request):
@@ -179,8 +187,15 @@ def _cookie_policy() -> tuple[bool, str]:
 def _issue(response: Response, token: str):
     secure, same_site = _cookie_policy()
     csrf = secrets.token_urlsafe(32)
+    db = storage.connect()
+    try:
+        set_session_csrf_token(db, token, csrf)
+    finally:
+        db.close()
     response.set_cookie(COOKIE, token, max_age=7*86400, httponly=True,
                         secure=secure, samesite=same_site, path="/")
+    # Keep the legacy cookie for web clients, but server-side session binding is
+    # authoritative so Android WebView need not persist a third-party CSRF cookie.
     response.set_cookie(CSRF, csrf, max_age=7*86400, httponly=False,
                         secure=secure, samesite=same_site, path="/")
 
@@ -193,6 +208,20 @@ def csrf_token(request: Request, response: Response):
     provides the matching token over the already origin-checked CORS channel.
     """
     _origin_check(request)
+    session_token = request.cookies.get(COOKIE, "")
+    if session_token:
+        db = storage.connect()
+        try:
+            token = resolve_session_csrf_token(db, session_token)
+            if not token:
+                token = secrets.token_urlsafe(32)
+                set_session_csrf_token(db, session_token, token)
+        finally:
+            db.close()
+        secure, same_site = _cookie_policy()
+        response.set_cookie(CSRF, token, max_age=7*86400, httponly=False,
+                            secure=secure, samesite=same_site, path="/")
+        return {"csrf_token": token}
     token = request.cookies.get(CSRF, "")
     if not token:
         secure, same_site = _cookie_policy()
