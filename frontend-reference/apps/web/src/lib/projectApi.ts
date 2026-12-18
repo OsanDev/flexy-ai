@@ -33,7 +33,7 @@ function createProjectId(): string {
   // crypto.randomUUID is missing in some Android System WebView versions.
   // getRandomValues is available in secure contexts and is sufficient to
   // generate an RFC 4122 version-4 UUID without falling back to weak randomness.
-  const cryptoApi = globalThis.crypto;
+  const cryptoApi = window.crypto;
   if (typeof cryptoApi.randomUUID === "function") return cryptoApi.randomUUID();
   if (typeof cryptoApi.getRandomValues !== "function") {
     throw new Error("Secure project ID generation is unavailable in this browser. Update Android System WebView and try again.");
