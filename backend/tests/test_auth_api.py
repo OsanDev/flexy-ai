@@ -115,6 +115,29 @@ def test_csrf_endpoint_issues_and_reuses_token_for_android_origin(tmp_path, monk
     assert second.json()["csrf_token"] == token
 
 
+
+def test_session_bound_csrf_works_without_third_party_csrf_cookie(tmp_path, monkeypatch):
+    client = _client(tmp_path, monkeypatch)
+    credentials = {"email": "android@example.com", "password": "a-long-secure-password"}
+    assert client.post("/api/auth/register", json=credentials, headers=_origin()).status_code == 202
+    assert client.post("/api/auth/login", json=credentials, headers=_origin()).status_code == 200
+
+    # Android WebView may retain the HttpOnly session cookie while rejecting a
+    # cross-site, non-HttpOnly CSRF cookie. The session-bound token must still work.
+    client.cookies.pop("flexy_csrf", None)
+    issued = client.get("/api/auth/csrf", headers={"origin": "https://localhost"})
+    assert issued.status_code == 200
+    token = issued.json()["csrf_token"]
+    assert token
+
+    logged_out = client.post(
+        "/api/auth/logout",
+        headers={"origin": "https://localhost", "x-csrf-token": token},
+    )
+    assert logged_out.status_code == 200
+    assert logged_out.json()["logged_out"] is True
+
+
 def test_csrf_endpoint_rejects_untrusted_origin(tmp_path, monkeypatch):
     client = _client(tmp_path, monkeypatch)
     response = client.get(
