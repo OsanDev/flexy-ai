@@ -48,7 +48,7 @@ try {
   };
   const setControl = async (label,value) => {
     const ok=await evaluate(`(() => {const l=[...document.querySelectorAll('label')].find(x=>x.innerText.trim().toLowerCase()===${JSON.stringify(label.toLowerCase())});const e=l&&(l.control||l.querySelector('input,textarea,select'));if(!e)return false;const d=(function(){var d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value');return d&&d.set})();d?d.call(e,${JSON.stringify(value)}):e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
-    assert.equal(ok,true,"Control not found: "+label);
+    if(!ok){const controls=await evaluate("({labels:[...document.querySelectorAll('label')].map(x=>x.innerText.trim()),fields:[...document.querySelectorAll('input,textarea,select')].map(x=>({tag:x.tagName,type:x.type||null,placeholder:x.getAttribute('placeholder'),aria:x.getAttribute('aria-label'),name:x.name||null,value:x.value||null,outer:x.outerHTML.slice(0,500)})),body:document.body.innerText.slice(-6000)})");throw new Error("Control not found: "+label+"; available controls="+JSON.stringify(controls));}
   };
   const click = async name => {
     const ok=await evaluate(`(() => {const b=[...document.querySelectorAll('button')].find(x=>x.innerText.trim().toLowerCase().includes(${JSON.stringify(name.toLowerCase())}));if(!b)return false;b.click();return true})()`);
