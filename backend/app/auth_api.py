@@ -221,14 +221,14 @@ def csrf_token(request: Request, response: Response):
         secure, same_site = _cookie_policy()
         response.set_cookie(CSRF, token, max_age=7*86400, httponly=False,
                             secure=secure, samesite=same_site, path="/")
-        return {"csrf_token": token}
+        return {"csrf_token": token, "session_bound": True}
     token = request.cookies.get(CSRF, "")
     if not token:
         secure, same_site = _cookie_policy()
         token = secrets.token_urlsafe(32)
         response.set_cookie(CSRF, token, max_age=7*86400, httponly=False,
                             secure=secure, samesite=same_site, path="/")
-    return {"csrf_token": token}
+    return {"csrf_token": token, "session_bound": False}
 
 @router.post("/register", status_code=202)
 def register(payload: Credentials, request: Request, response: Response):
