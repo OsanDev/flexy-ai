@@ -1,0 +1,109 @@
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync, unlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+// Android WebView implements the page-level CDP domains but not the desktop
+// Browser.setDownloadBehavior command used by Playwright connectOverCDP.
+const email = `android-ci-${Date.now()}@example.test`;
+const source = join(tmpdir(), `jodivk-${Date.now()}.webm`);
+const output = join(tmpdir(), `jodivk-${Date.now()}.mp4`);
+execFileSync("ffmpeg", ["-hide_banner","-loglevel","error","-y","-f","lavfi","-i","testsrc2=size=640x360:rate=24:duration=2","-c:v","libvpx","-deadline","realtime","-cpu-used","8",source], {stdio:"pipe"});
+
+let socket;
+let seq = 0;
+const pending = new Map();
+try {
+  const targets = await (await fetch("http://127.0.0.1:9222/json/list")).json();
+  const target = targets.find(x => x.type === "page" && x.url.startsWith("https://localhost"));
+  if (!target?.webSocketDebuggerUrl) throw new Error("Android WebView DevTools page target not found");
+  socket = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((resolve,reject) => {
+    socket.addEventListener("open",resolve,{once:true});
+    socket.addEventListener("error",reject,{once:true});
+  });
+  socket.addEventListener("message", event => {
+    const msg = JSON.parse(event.data);
+    if (!msg.id || !pending.has(msg.id)) return;
+    const p = pending.get(msg.id); pending.delete(msg.id);
+    msg.error ? p.reject(new Error(msg.error.message)) : p.resolve(msg.result);
+  });
+  const send = (method,params={}) => new Promise((resolve,reject) => {
+    const id = ++seq; pending.set(id,{resolve,reject});
+    socket.send(JSON.stringify({id,method,params}));
+    const timer = setTimeout(() => { if(pending.has(id)){pending.delete(id);reject(new Error("CDP timeout: "+method));}},30000);
+    pending.get(id).timer = timer;
+  });
+  const evaluate = async expression => {
+    const r = await send("Runtime.evaluate",{expression,awaitPromise:true,returnByValue:true});
+    if(r.exceptionDetails) throw new Error("WebView JavaScript evaluation failed: "+JSON.stringify({text:r.exceptionDetails.text,line:r.exceptionDetails.lineNumber,column:r.exceptionDetails.columnNumber,exception:r.exceptionDetails.exception?.description,details:r.exceptionDetails.exception?.value}));
+    return r.result?.value;
+  };
+  const waitFor = async (expression,label,timeout=30000) => {
+    const end=Date.now()+timeout;
+    while(Date.now()<end){if(await evaluate(expression))return;await new Promise(r=>setTimeout(r,300));}
+    const diagnostic=await evaluate("({body:document.body.innerText.slice(-5000),network:window.__jodivk&&window.__jodivk.network||[],fetchErrors:window.__jodivk&&window.__jodivk.fetchErrors||[]})").catch(e=>({evaluationError:String(e)}));
+    throw new Error("Timed out waiting for "+label+"; diagnostics="+JSON.stringify(diagnostic));
+  };
+  const setControl = async (label,value) => {
+    const ok=await evaluate(`(() => {const wanted=${JSON.stringify(label.toLowerCase())};const l=[...document.querySelectorAll('label')].find(x=>x.innerText.trim().toLowerCase()===wanted);const e=(l&&(l.control||l.querySelector('input,textarea,select')))||[...document.querySelectorAll('input,textarea,select')].find(x=>(x.getAttribute('aria-label')||'').trim().toLowerCase()===wanted||(x.getAttribute('placeholder')||'').trim().toLowerCase()===wanted);if(!e)return false;const d=(function(){var d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value');return d&&d.set})();d?d.call(e,${JSON.stringify(value)}):e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
+    if(!ok){const controls=await evaluate("({labels:[...document.querySelectorAll('label')].map(x=>x.innerText.trim()),fields:[...document.querySelectorAll('input,textarea,select')].map(x=>({tag:x.tagName,type:x.type||null,placeholder:x.getAttribute('placeholder'),aria:x.getAttribute('aria-label'),name:x.name||null,value:x.value||null,outer:x.outerHTML.slice(0,500)})),body:document.body.innerText.slice(-6000)})");throw new Error("Control not found: "+label+"; available controls="+JSON.stringify(controls));}
+  };
+  const click = async name => {
+    const ok=await evaluate(`(() => {const b=[...document.querySelectorAll('button')].find(x=>x.innerText.trim().toLowerCase().includes(${JSON.stringify(name.toLowerCase())}));if(!b)return false;b.click();return true})()`);
+    assert.equal(ok,true,"Button not found: "+name);
+  };
+
+  await send("Runtime.enable"); await send("Page.enable");
+  const hookResult = await evaluate(`(() => { try { window.__jodivk={mediaId:"",render:null,csrf:[],fetchErrors:[],network:[]}; const originalFetch=window.fetch; if(typeof originalFetch!=="function") return "fetch-unavailable"; window.fetch=async (...args) => { const response=await originalFetch.apply(window,args); try { const request=args[0]; const url=new URL(typeof request==="string"?request:request.url,location.href); const method=((args[1] && args[1].method) || (request && request.method) || "GET").toUpperCase(); if(url.pathname.includes("/api/media")) response.clone().text().then(body=>window.__jodivk.network.push({method,status:response.status,path:url.pathname,body:body.slice(0,1000)})).catch(error=>window.__jodivk.fetchErrors.push("media response read failed: "+String(error))); if(url.pathname.endsWith("/api/auth/csrf")) response.clone().json().then(data=>window.__jodivk.csrf.push({method,status:response.status,type:response.type,urlOrigin:(()=>{try{return new URL(response.url).origin}catch{return "unavailable"}})(),pathname:url.pathname,contentType:response.headers.get("content-type"),credentials:(args[1]&&args[1].credentials)||"default",hasCsrfToken:!!data&&typeof data.csrf_token==="string"&&data.csrf_token.length>0,sessionBound:!!data&&data.session_bound===true})).catch(error=>window.__jodivk.fetchErrors.push("csrf response JSON parse failed: "+String(error))); if(method==="POST" && url.pathname==="/api/projects") response.clone().json().then(data=>window.__jodivk.projectMutation={status:response.status,detail:data&&data.detail||null}).catch(()=>{window.__jodivk.projectMutation={status:response.status,detail:"unreadable response"};}); if(method==="POST" && url.pathname.endsWith("/media")) response.clone().json().then(data=>window.__jodivk.mediaId=data.id||"").catch(()=>{}); if(url.pathname.startsWith("/api/renders/") && !url.pathname.endsWith("/download")) response.clone().json().then(data=>window.__jodivk.render=data).catch(()=>{}); } catch(error) { window.__jodivk.hookError=String(error); } return response; }; return "hook-installed"; } catch(error) { return "hook-error: "+String(error); } })()`);
+  assert.equal(hookResult,"hook-installed","Could not install WebView network observer: "+hookResult);
+  await waitFor("document.body.innerText.includes('Sign in to continue')","sign-in screen");
+  await setControl("Email",email); await setControl("Password","jodivk-android-ci-password-2026"); await click("Create account");
+  await waitFor(`document.body.innerText.includes(${JSON.stringify(email)})`,"account creation");
+  // React state can show the account immediately after registration. Verify
+  // that Android WebView also retained the API's cross-origin session cookie.
+  const session = await evaluate("(async()=>{const r=await fetch('/api/auth/me',{credentials:'include'});return {status:r.status,body:await r.clone().json().catch(()=>({}))}})()");
+  assert.equal(session.status,200,"Android WebView did not retain the authenticated API session: "+JSON.stringify(session));
+  await setControl("New project name","Android editor acceptance"); await click("Create project");
+  await waitFor("document.body.innerText.includes('Project workspace') || !!document.querySelector('[role=alert]')","project creation or visible error");
+  const workspaceState = await evaluate("({workspace:document.body.innerText.includes('Project workspace'),alerts:[...document.querySelectorAll('[role=alert]')].map(x=>x.innerText),csrf:window.__jodivk.csrf,projectMutation:window.__jodivk.projectMutation||null,fetchErrors:window.__jodivk.fetchErrors,body:document.body.innerText.slice(-3000)})");
+  assert.equal(workspaceState.workspace,true,"Project did not open: "+JSON.stringify(workspaceState));
+  const b64=readFileSync(source).toString("base64");
+  const attached=await evaluate(`(() => {const i=document.querySelector('input[type=file]');if(!i)return false;const raw=atob(${JSON.stringify(b64)});const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));const file=new File([bytes],"android-fixture.webm",{type:"video/webm"});const dt=new DataTransfer();dt.items.add(file);i.files=dt.files;i.dispatchEvent(new Event("change",{bubbles:true}));return true})()`);
+  assert.equal(attached,true,"Media file input not found");
+  await waitFor("document.body.innerText.includes('Imported 1 of 1 files.')","media upload",90000);
+  const selectedAsset = await evaluate("(() => {const l=[...document.querySelectorAll('label')].find(x=>x.innerText.trim().startsWith('Video / image asset'));const s=l&&l.querySelector('select');if(!s||s.options.length<1)return {ok:false,label:l?l.innerText:null,options:s?s.options.length:0,choices:s?[...s.options].map(o=>({value:o.value,text:o.textContent.trim()})):[]};const choices=[...s.options].filter(o=>o.value);const option=choices.find(o=>o.textContent.toLowerCase().includes('android-fixture.webm'))||choices[0];if(!option)return {ok:false,label:l.innerText,options:s.options.length,choices:[...s.options].map(o=>({value:o.value,text:o.textContent.trim()}))};const d=Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value');if(d&&d.set)d.set.call(s,option.value);else s.value=option.value;s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}));return {ok:s.value===option.value,value:s.value,selectedText:option.textContent.trim(),options:s.options.length,choices:choices.length}})()");
+  assert.equal(selectedAsset.ok,true,"Could not select uploaded video asset: "+JSON.stringify(selectedAsset));
+  await click("Add video clip +"); await waitFor("document.querySelectorAll('.track-clip.video').length===1","clip insertion");
+  await waitFor("document.body.innerText.includes('All changes saved')","initial save");
+  await setControl("Editing command","trim first 0.25 seconds then move clip 1 to 0.5 seconds"); await click("Create edit plan");
+  await waitFor("document.body.innerText.includes('Prepared 2 ordered step(s) with 2 edit(s).')","edit plan");
+  await click("Apply edits"); await waitFor("document.body.innerText.includes('All changes saved')","edited save");
+  await evaluate("(function(){var e=document.querySelector('details.graph-preview summary');if(e)e.click()})()");
+  let graph=JSON.parse(await evaluate("(function(){var e=document.querySelector('details.graph-preview pre');return e?e.innerText:'null'})()"));
+  assert.ok(Math.abs(graph.clips[0].source_start-.25)<.02); assert.ok(Math.abs(graph.clips[0].duration-1.75)<.02); assert.ok(Math.abs(graph.clips[0].timeline_start-.5)<.02);
+  await send("Page.reload");
+  await waitFor(`document.body.innerText.includes(${JSON.stringify(email)})`,"session after reload");
+  await click("Open project"); await waitFor("document.body.innerText.includes('Project workspace')","reopened project");
+  await waitFor("document.querySelectorAll('.track-clip.video').length===1","persisted clip");
+  await evaluate("(function(){var e=document.querySelector('details.graph-preview summary');if(e)e.click()})()");
+  graph=JSON.parse(await evaluate("(function(){var e=document.querySelector('details.graph-preview pre');return e?e.innerText:'null'})()"));
+  assert.ok(Math.abs(graph.clips[0].source_start-.25)<.02,"source trim not persisted");
+  assert.ok(Math.abs(graph.clips[0].timeline_start-.5)<.02,"clip position not persisted");
+  await waitFor("window.__jodivk.mediaId","media ID");
+  const mediaId=await evaluate("window.__jodivk.mediaId");
+  await click("Advanced JSON");
+  await setControl("Render graph (JSON)",JSON.stringify({clips:[{media_id:mediaId,source_start:0,duration:1,timeline_start:0}],audio_clips:[],captions:[],width:640,height:360,frame_rate:24,video_bitrate:"2M"}));
+  await click("Start export"); await waitFor("window.__jodivk.render && window.__jodivk.render.status==='completed'","MP4 render",90000);
+  const render=await evaluate("window.__jodivk.render");
+  const encoded=await evaluate(`(async id=>{const r=await fetch('/api/renders/'+id+'/download',{credentials:'include'});if(!r.ok)throw new Error('MP4 download HTTP '+r.status);const b=new Uint8Array(await r.arrayBuffer());let s='';for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode(...b.subarray(i,i+32768));return btoa(s)})(${JSON.stringify(render.id)})`);
+  const bytes=Buffer.from(encoded,"base64"); writeFileSync(output,bytes);
+  assert.equal(bytes.toString("ascii",4,8),"ftyp","Export is not MP4");
+  const probe=JSON.parse(execFileSync("ffprobe",["-v","error","-select_streams","v:0","-show_entries","stream=codec_name","-show_entries","format=duration","-of","json",output],{encoding:"utf8"}));
+  assert.equal(probe.streams && probe.streams[0] && probe.streams[0].codec_name,"h264"); assert.ok(Number(probe.format && probe.format.duration)>.8);
+  console.log("PASS: Android WebView registration, upload, timeline editing, persistence and real MP4 export");
+} finally {
+  try{unlinkSync(source)}catch{} try{unlinkSync(output)}catch{}
+  if(socket&&socket.readyState===WebSocket.OPEN)socket.close();
+}

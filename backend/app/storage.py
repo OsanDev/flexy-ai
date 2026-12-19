@@ -58,6 +58,7 @@ def init_db() -> None:
             id TEXT PRIMARY KEY,
             user_id TEXT NOT NULL,
             token_hash TEXT NOT NULL UNIQUE,
+            csrf_token TEXT,
             created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             expires_at INTEGER NOT NULL,
             last_seen_at INTEGER,
@@ -116,6 +117,9 @@ def init_db() -> None:
             FOREIGN KEY(project_id) REFERENCES projects(id)
         );
         """)
+        session_columns = {row[1] for row in db.execute("PRAGMA table_info(sessions)").fetchall()}
+        if "csrf_token" not in session_columns:
+            db.execute("ALTER TABLE sessions ADD COLUMN csrf_token TEXT")
         project_columns = {row[1] for row in db.execute("PRAGMA table_info(projects)").fetchall()}
         if "owner_id" not in project_columns:
             # Legacy projects remain unowned. Never silently assign them to a new account.
