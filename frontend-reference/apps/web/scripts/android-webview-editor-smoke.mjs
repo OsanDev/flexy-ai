@@ -42,9 +42,17 @@ try {
   };
   const waitFor = async (expression,label,timeout=30000) => {
     const end=Date.now()+timeout;
-    while(Date.now()<end){if(await evaluate(expression))return;await new Promise(r=>setTimeout(r,300));}
-    const diagnostic=await evaluate("({body:document.body.innerText.slice(-5000),network:window.__jodivk&&window.__jodivk.network||[],fetchErrors:window.__jodivk&&window.__jodivk.fetchErrors||[]})").catch(e=>({evaluationError:String(e)}));
-    throw new Error("Timed out waiting for "+label+"; diagnostics="+JSON.stringify(diagnostic));
+    let lastEvaluationError=null;
+    while(Date.now()<end){
+      // WebView may briefly have no document.body while React or an auth
+      // redirect is navigating. Treat that as a transient state, not a test
+      // failure; the next poll checks the same acceptance condition.
+      try { if(await evaluate(expression))return; lastEvaluationError=null; }
+      catch(error) { lastEvaluationError=String(error); }
+      await new Promise(r=>setTimeout(r,300));
+    }
+    const diagnostic=await evaluate("({readyState:document.readyState,url:location.href,body:document.body?document.body.innerText.slice(-5000):null,network:window.__jodivk&&window.__jodivk.network||[],fetchErrors:window.__jodivk&&window.__jodivk.fetchErrors||[]})").catch(e=>({evaluationError:String(e)}));
+    throw new Error("Timed out waiting for "+label+"; lastEvaluationError="+JSON.stringify(lastEvaluationError)+"; diagnostics="+JSON.stringify(diagnostic));
   };
   const setControl = async (label,value) => {
     const ok=await evaluate(`(() => {const wanted=${JSON.stringify(label.toLowerCase())};const l=[...document.querySelectorAll('label')].find(x=>x.innerText.trim().toLowerCase()===wanted);const e=(l&&(l.control||l.querySelector('input,textarea,select')))||[...document.querySelectorAll('input,textarea,select')].find(x=>(x.getAttribute('aria-label')||'').trim().toLowerCase()===wanted||(x.getAttribute('placeholder')||'').trim().toLowerCase()===wanted);if(!e)return false;const d=(function(){var d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value');return d&&d.set})();d?d.call(e,${JSON.stringify(value)}):e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
