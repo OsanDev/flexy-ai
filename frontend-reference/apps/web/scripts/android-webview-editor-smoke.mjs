@@ -105,6 +105,10 @@ try {
   assert.ok(Math.abs(graph.clips[0].timeline_start-.5)<.02,"clip position not persisted");
   await click("Advanced JSON");
   await setControl("Render graph (JSON)",JSON.stringify({clips:[{media_id:mediaId,source_start:0,duration:1,timeline_start:0}],audio_clips:[],captions:[],width:640,height:360,frame_rate:24,video_bitrate:"2M"}));
+  // Page.reload replaced the document JS context, including the earlier fetch observer.
+  // Reinstall a render-only observer in the reopened project before starting export.
+  const renderHook = await evaluate("(() => { window.__jodivk={render:null}; const originalFetch=window.fetch; if(typeof originalFetch!==\"function\") return false; window.fetch=async (...args) => { const response=await originalFetch.apply(window,args); try { const request=args[0]; const url=new URL(typeof request===\"string\"?request:request.url,location.href); if(url.pathname.startsWith(\"/api/renders/\") && !url.pathname.endsWith(\"/download\")) response.clone().json().then(data=>window.__jodivk.render=data).catch(()=>{}); } catch {} return response; }; return true; })()");
+  assert.equal(renderHook,true,"Could not install post-reload render observer");
   await click("Start export"); await waitFor("window.__jodivk.render && window.__jodivk.render.status==='completed'","MP4 render",90000);
   const render=await evaluate("window.__jodivk.render");
   const encoded=await evaluate(`(async id=>{const r=await fetch('/api/renders/'+id+'/download',{credentials:'include'});if(!r.ok)throw new Error('MP4 download HTTP '+r.status);const b=new Uint8Array(await r.arrayBuffer());let s='';for(let i=0;i<b.length;i+=32768)s+=String.fromCharCode(...b.subarray(i,i+32768));return btoa(s)})(${JSON.stringify(render.id)})`);
