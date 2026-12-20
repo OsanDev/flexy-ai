@@ -91,6 +91,10 @@ try {
   await evaluate("(function(){var e=document.querySelector('details.graph-preview summary');if(e)e.click()})()");
   let graph=JSON.parse(await evaluate("(function(){var e=document.querySelector('details.graph-preview pre');return e?e.innerText:'null'})()"));
   assert.ok(Math.abs(graph.clips[0].source_start-.25)<.02); assert.ok(Math.abs(graph.clips[0].duration-1.75)<.02); assert.ok(Math.abs(graph.clips[0].timeline_start-.5)<.02);
+  // Keep the uploaded media ID from the persisted render graph before reload.
+  // A reload creates a new JS context, so the temporary fetch observer is lost.
+  const mediaId = graph.clips[0].media_id;
+  assert.ok(mediaId,"Timeline graph did not contain the uploaded media ID");
   await send("Page.reload");
   await waitFor(`document.body.innerText.includes(${JSON.stringify(email)})`,"session after reload");
   await click("Open project"); await waitFor("document.body.innerText.includes('Project workspace')","reopened project");
@@ -99,8 +103,6 @@ try {
   graph=JSON.parse(await evaluate("(function(){var e=document.querySelector('details.graph-preview pre');return e?e.innerText:'null'})()"));
   assert.ok(Math.abs(graph.clips[0].source_start-.25)<.02,"source trim not persisted");
   assert.ok(Math.abs(graph.clips[0].timeline_start-.5)<.02,"clip position not persisted");
-  await waitFor("window.__jodivk.mediaId","media ID");
-  const mediaId=await evaluate("window.__jodivk.mediaId");
   await click("Advanced JSON");
   await setControl("Render graph (JSON)",JSON.stringify({clips:[{media_id:mediaId,source_start:0,duration:1,timeline_start:0}],audio_clips:[],captions:[],width:640,height:360,frame_rate:24,video_bitrate:"2M"}));
   await click("Start export"); await waitFor("window.__jodivk.render && window.__jodivk.render.status==='completed'","MP4 render",90000);
