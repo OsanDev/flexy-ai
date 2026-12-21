@@ -4,13 +4,14 @@ This checklist is the final functional gate before calling the Android app relea
 
 ## Latest automated build under test
 
-- Branch: `feature/account-security-lifecycle` (PR #38; draft and unmerged).
-- Latest Android emulator workflow: https://github.com/OsanDev/flexy-ai/actions/runs/49529589531 — build, install, launch, and debug artifact upload passed.
-- Latest full CI workflow: https://github.com/OsanDev/flexy-ai/actions/runs/49529589493 — all five jobs passed.
-- Verified commit: `27671a942bce8b22106bf6aa05269e31e84e2b42`.
-- Package ID: `com.flexyai.editor`
+- Branch: `test/android-ephemeral-backend-webview` (PR #43; draft and unmerged).
+- Verified commit: `02a1624b039846483200a4e1ed2347106730b793`.
+- Android emulator workflow: https://github.com/OsanDev/flexy-ai/actions/runs/50724680560 — APK build, emulator install/launch, full WebView registration, media upload, timeline edit, persistence after reload, real MP4 export/download/FFprobe, and debug artifact upload passed.
+- Push-triggered Android run: https://github.com/OsanDev/flexy-ai/actions/runs/50724670703 — passed.
+- Full CI workflow: https://github.com/OsanDev/flexy-ai/actions/runs/50724680475 — all five jobs passed.
+- Package ID: `com.flexyai.editor`.
 - Build type: debug APK (not a signed Play Store release).
-- Emulator evidence: Android debug build, emulator installation and launch checks passed. This is not physical-device evidence.
+- The CI APK is configured to use a disposable HTTPS backend created inside the workflow and shut down at job completion. It is evidence for automated emulator acceptance, not a reusable physical-device test build.
 
 ## Physical-device acceptance — deferred
 
