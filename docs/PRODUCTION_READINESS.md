@@ -4,12 +4,13 @@
 
 ## Latest automated baseline
 
-- Branch: `feature/account-security-lifecycle` (PR #38 is draft and unmerged). This branch builds on the editor work in PR #36; neither PR is approved for merge or deployment.
-- Latest full CI: [run 49529589493](https://github.com/OsanDev/flexy-ai/actions/runs/49529589493) — all five jobs passed: frontend typecheck/timeline tests/production build, backend tests and real MP4 smoke tests, Playwright browser workflow, Docker Compose/reverse-proxy integration, and frontend/backend dependency vulnerability audits.
-- Latest Android emulator: [run 49529589531](https://github.com/OsanDev/flexy-ai/actions/runs/49529589531) — debug APK build, emulator installation, launch, and artifact upload passed.
-- Verified commit: `27671a942bce8b22106bf6aa05269e31e84e2b42`.
+- Latest end-to-end verification branch: `test/android-ephemeral-backend-webview` (PR #43; draft and unmerged).
+- Verified commit: `02a1624b039846483200a4e1ed2347106730b793`.
+- Full CI: [run 50724680475](https://github.com/OsanDev/flexy-ai/actions/runs/50724680475) — all five jobs passed: frontend typecheck/timeline tests/production build, backend tests and real MP4 smoke tests, Playwright browser workflow, Docker Compose/reverse-proxy integration, and dependency vulnerability audits.
+- Android emulator: [run 50724680560](https://github.com/OsanDev/flexy-ai/actions/runs/50724680560) — APK build, emulator install/launch, WebView registration, media upload, timeline editing, persistence after reload, real MP4 export/download/FFprobe, and artifact upload passed. [Push run 50724670703](https://github.com/OsanDev/flexy-ai/actions/runs/50724670703) also passed.
+- PR #43 uses a disposable isolated backend and temporary HTTPS tunnel. The workflow tears both down after the run; its APK is not a reusable physical-device build.
 
-These results establish automated build, backend/media, browser workflow, Docker integration, dependency-audit, and emulator coverage on the latest checked commit. Account lifecycle tests use a mocked email sender; no real Resend delivery was proven. These runs do not establish physical-device acceptance, production deployment readiness, release signing, or live third-party AI/email provider operation.
+These results establish automated build, backend/media, browser workflow, Docker integration, dependency-audit, and packaged Android emulator end-to-end coverage on the verified commit. Account lifecycle tests use a mocked email sender; no real Resend delivery was proven. These runs do not establish physical-device acceptance, production deployment readiness, release signing, or live third-party AI/email provider operation.
 
 ## Release gates
 
