@@ -98,6 +98,21 @@ test("live browser workflow: register, upload media, edit timeline and download 
     expect(editedClip.duration).toBeCloseTo(1.75, 2);
     expect(editedClip.timeline_start).toBeCloseTo(0.5, 2);
 
+    // Prove the applied edit values survive a second, fresh app load.
+    await page.reload();
+    await expect(page.getByText(email)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Open project" })).toBeVisible();
+    await page.getByRole("button", { name: "Open project" }).click();
+    await expect(page.getByText("Project workspace")).toBeVisible();
+    await expect(page.locator(".track-clip.video")).toHaveCount(1, { timeout: 20_000 });
+    await expect(page.getByText("All changes saved")).toBeVisible({ timeout: 20_000 });
+    await page.locator("details.graph-preview").locator("summary").click();
+    const reopenedGraph = JSON.parse(await page.locator("details.graph-preview pre").innerText());
+    const reopenedClip = reopenedGraph.clips[0] as { source_start: number; duration: number; timeline_start: number };
+    expect(reopenedClip.source_start).toBeCloseTo(0.25, 2);
+    expect(reopenedClip.duration).toBeCloseTo(1.75, 2);
+    expect(reopenedClip.timeline_start).toBeCloseTo(0.5, 2);
+
     await expect.poll(() => uploadedMediaId).not.toBe("");
     await page.getByRole("button", { name: "Advanced JSON" }).click();
     await page.getByLabel("Render graph (JSON)").fill(JSON.stringify({
