@@ -97,6 +97,9 @@ try {
   assert.ok(mediaId,"Timeline graph did not contain the uploaded media ID");
   await send("Page.reload");
   await waitFor(`document.body.innerText.includes(${JSON.stringify(email)})`,"session after reload");
+  // Session restoration and project-list loading are separate asynchronous
+  // requests. Wait for the saved project card before attempting to reopen it.
+  await waitFor(`[...document.querySelectorAll('.project-card')].some(card=>card.innerText.includes("Android editor acceptance") && !!card.querySelector("button.open-project"))`,"saved project card after reload",60000);
   await click("Open project"); await waitFor("document.body.innerText.includes('Project workspace')","reopened project");
   await waitFor("document.querySelectorAll('.track-clip.video').length===1","persisted clip");
   await evaluate("(function(){var e=document.querySelector('details.graph-preview summary');if(e)e.click()})()");
