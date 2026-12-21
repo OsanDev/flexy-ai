@@ -75,8 +75,9 @@ jobs:
             if [ "$attempt" -eq 60 ]; then docker logs jodivk-android-ci-backend; exit 1; fi
             sleep 2
           done
-          curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o "$RUNNER_TEMP/cloudflared"
-          chmod +x "$RUNNER_TEMP/cloudflared"
+          # Use Cloudflare's official container image instead of downloading a
+          # release binary from GitHub, which can be denied by hosted-runner egress.
+          docker pull cloudflare/cloudflared:latest
           # Quick Tunnel hostnames can occasionally be published before their DNS
           # records are resolvable from the runner. Rotate to a fresh tunnel rather
           # than waiting three minutes on one unusable hostname.
@@ -84,17 +85,13 @@ jobs:
           api_origin=""
           last_probe=""
           for tunnel_attempt in 1 2 3; do
-            if [ -f "$RUNNER_TEMP/cloudflared.pid" ]; then
-              kill "$(cat "$RUNNER_TEMP/cloudflared.pid")" 2>/dev/null || true
-              sleep 2
-            fi
-            : > "$RUNNER_TEMP/cloudflared.log"
-            # Prefer HTTP/2 over QUIC for hosted-runner egress compatibility.
-            nohup "$RUNNER_TEMP/cloudflared" --no-autoupdate tunnel --protocol http2 --url http://127.0.0.1:8000 > "$RUNNER_TEMP/cloudflared.log" 2>&1 &
-            echo $! > "$RUNNER_TEMP/cloudflared.pid"
+            docker rm -f jodivk-cloudflared >/dev/null 2>&1 || true
+            # Host networking lets the tunnel container reach the disposable
+            # backend bound to the runner loopback interface.
+            docker run -d --name jodivk-cloudflared --network host cloudflare/cloudflared:latest --no-autoupdate tunnel --protocol http2 --url http://127.0.0.1:8000 >/dev/null
             tunnel_url=""
             for attempt in $(seq 1 30); do
-              tunnel_url="$(grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' "$RUNNER_TEMP/cloudflared.log" | head -n 1 || true)"
+              tunnel_url="$(docker logs jodivk-cloudflared 2>&1 | grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' | head -n 1 || true)"
               if [ -n "$tunnel_url" ]; then break; fi
               sleep 2
             done
@@ -125,7 +122,7 @@ jobs:
               getent ahosts "$(printf '%s' "$api_origin" | sed 's#https://##')" || true
             fi
             echo "cloudflared diagnostics:"
-            cat "$RUNNER_TEMP/cloudflared.log"
+            docker logs jodivk-cloudflared 2>&1 || true
             exit 1
           fi
           echo "Disposable Android backend and temporary HTTPS endpoint are reachable."
@@ -388,8 +385,7 @@ jobs:
       - name: Stop disposable backend and HTTPS tunnel
         if: always()
         run: |
-          if [ -f "$RUNNER_TEMP/cloudflared.pid" ]; then kill "$(cat "$RUNNER_TEMP/cloudflared.pid")" 2>/dev/null || true; fi
-          docker rm -f jodivk-android-ci-backend 2>/dev/null || true
+          docker rm -f jodivk-cloudflared jodivk-android-ci-backend 2>/dev/null || true
           sudo rm -rf "$RUNNER_TEMP/jodivk-android-test-data"
       - name: Archive Android debug artifacts
         if: success()
