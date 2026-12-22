@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 from app import storage
 from app import main as main_module
 from app.main import app
+from tests.auth_helpers import register_verified
 
 
 def _headers(client):
@@ -12,15 +13,6 @@ def _headers(client):
     }
 
 
-def _register(client, email):
-    response = client.post(
-        "/api/auth/register",
-        json={"email": email, "password": "a-long-secure-password"},
-        headers={"origin": "http://localhost:5173"},
-    )
-    assert response.status_code == 201
-
-
 def test_projects_and_media_are_isolated_between_accounts(tmp_path, monkeypatch):
     data_dir = tmp_path / "data"
     monkeypatch.setattr(storage, "DATA_DIR", data_dir)
@@ -28,12 +20,13 @@ def test_projects_and_media_are_isolated_between_accounts(tmp_path, monkeypatch)
     monkeypatch.setattr(storage, "MEDIA_DIR", data_dir / "media")
     monkeypatch.setattr(storage, "RENDER_DIR", data_dir / "renders")
     monkeypatch.setenv("FLEXY_COOKIE_SECURE", "false")
+    monkeypatch.setenv("FLEXY_CORS_ORIGINS", "http://localhost:5173")
     storage.init_db()
 
     owner = TestClient(app, base_url="http://testserver")
     other = TestClient(app, base_url="http://testserver")
-    _register(owner, "owner@example.test")
-    _register(other, "other@example.test")
+    register_verified(owner, "owner@example.test", "a-long-secure-password", monkeypatch)
+    register_verified(other, "other@example.test", "a-long-secure-password", monkeypatch)
 
     created = owner.post(
         "/api/projects",
@@ -58,7 +51,6 @@ def test_projects_and_media_are_isolated_between_accounts(tmp_path, monkeypatch)
     assert uploaded.status_code == 200
     media_id = uploaded.json()["id"]
 
-    # A different authenticated account must not discover or mutate the project.
     assert other.get("/api/projects/private-project").status_code == 404
     assert other.get("/api/projects/private-project/media").status_code == 404
     assert other.get("/api/projects/private-project/versions").status_code == 404
@@ -72,21 +64,15 @@ def test_projects_and_media_are_isolated_between_accounts(tmp_path, monkeypatch)
         json={},
         headers=_headers(other),
     ).status_code == 404
-
-    # Media IDs alone are not authorization: the parent project's owner is checked.
     assert other.get(f"/api/media/{media_id}").status_code == 404
     assert other.get(
         f"/api/projects/private-project/media/{media_id}/thumbnail",
         headers={"origin": "http://localhost:5173"},
     ).status_code == 404
-
-    # Export validation must reject another account's project before examining its graph.
     preflight = other.post(
         "/api/projects/private-project/render-preflight",
         json={"graph": {}},
         headers=_headers(other),
     )
     assert preflight.status_code == 404
-
-    # The owner can still retrieve the asset after the rejected cross-account requests.
     assert owner.get(f"/api/media/{media_id}").status_code == 200
