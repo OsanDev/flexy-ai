@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sqlite3
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -651,6 +653,112 @@ def delete_project_for_owner(owner_id: str, project_id: str) -> dict[str, Any] |
         if cursor.rowcount != 1:
             raise RuntimeError("Project ownership changed during deletion.")
     return {"media_files": media, "render_files": renders}
+
+
+class ActiveAccountRenderJobsError(RuntimeError):
+    """An account cannot be removed while one of its exports is still running."""
+
+
+def delete_account_for_owner(owner_id: str) -> bool:
+    """Delete an account and its owned records/files as one guarded operation.
+
+    Files are first moved into a same-filesystem quarantine while an IMMEDIATE
+    SQLite transaction prevents new project/render writes. If the database
+    transaction fails, staged files are restored. Unowned legacy projects are
+    deliberately untouched.
+    """
+    db = connect()
+    quarantine = DATA_DIR / ".account-deletion" / uuid.uuid4().hex
+    staged: list[tuple[Path, Path]] = []
+    committed = False
+    try:
+        db.execute("BEGIN IMMEDIATE")
+        account = db.execute("SELECT id FROM users WHERE id=?", (owner_id,)).fetchone()
+        if account is None:
+            db.rollback()
+            return False
+
+        active = db.execute(
+            "SELECT COUNT(*) FROM render_jobs WHERE status IN ('queued','processing','cancelling') "
+            "AND project_id IN (SELECT id FROM projects WHERE owner_id=?)",
+            (owner_id,),
+        ).fetchone()[0]
+        if active:
+            raise ActiveAccountRenderJobsError(
+                "Account has an active export. Wait for it to finish or cancel it before deleting the account."
+            )
+
+        media_rows = db.execute(
+            "SELECT m.id,m.stored_name FROM media m JOIN projects p ON p.id=m.project_id "
+            "WHERE p.owner_id=?", (owner_id,)
+        ).fetchall()
+        render_rows = db.execute(
+            "SELECT r.output_name FROM render_jobs r JOIN projects p ON p.id=r.project_id "
+            "WHERE p.owner_id=? AND r.output_name IS NOT NULL", (owner_id,)
+        ).fetchall()
+
+        paths: list[Path] = []
+        for row in media_rows:
+            paths.append(safe_storage_path(MEDIA_DIR, row["stored_name"]))
+        for row in render_rows:
+            paths.append(safe_storage_path(RENDER_DIR, row["output_name"]))
+
+        thumbnail_dir = DATA_DIR / "thumbnails"
+        if thumbnail_dir.exists():
+            for row in media_rows:
+                media_id = str(row["id"])
+                for candidate in thumbnail_dir.glob(f"{media_id}-*.jpg"):
+                    paths.append(safe_storage_path(thumbnail_dir, candidate.name))
+
+        # Deduplicate paths before staging; never move a file outside the
+        # configured media, render, or thumbnail directories.
+        unique_paths = list(dict.fromkeys(paths))
+        quarantine.mkdir(parents=True, exist_ok=False)
+        for index, original in enumerate(unique_paths):
+            if original.exists():
+                staged_path = quarantine / f"{index}.data"
+                os.replace(original, staged_path)
+                staged.append((original, staged_path))
+
+        db.execute(
+            "DELETE FROM project_versions WHERE project_id IN "
+            "(SELECT id FROM projects WHERE owner_id=?)", (owner_id,)
+        )
+        db.execute(
+            "DELETE FROM media WHERE project_id IN "
+            "(SELECT id FROM projects WHERE owner_id=?)", (owner_id,)
+        )
+        db.execute(
+            "DELETE FROM render_jobs WHERE project_id IN "
+            "(SELECT id FROM projects WHERE owner_id=?)", (owner_id,)
+        )
+        db.execute("DELETE FROM projects WHERE owner_id=?", (owner_id,))
+        # Token table is created by the auth lifecycle before this operation.
+        db.execute("DELETE FROM auth_action_tokens WHERE user_id=?", (owner_id,))
+        db.execute("DELETE FROM sessions WHERE user_id=?", (owner_id,))
+        db.execute("DELETE FROM users WHERE id=?", (owner_id,))
+        db.commit()
+        committed = True
+    except Exception:
+        if not committed:
+            db.rollback()
+            for original, staged_path in reversed(staged):
+                if staged_path.exists():
+                    original.parent.mkdir(parents=True, exist_ok=True)
+                    os.replace(staged_path, original)
+        raise
+    finally:
+        db.close()
+
+    # The database no longer references these files. Remove the quarantine
+    # after commit; a cleanup failure is surfaced rather than silently ignored.
+    if quarantine.exists():
+        shutil.rmtree(quarantine)
+        try:
+            quarantine.parent.rmdir()
+        except OSError:
+            pass
+    return True
 
 
 # Owner-scoped media access. Authorization is inherited from the parent project.

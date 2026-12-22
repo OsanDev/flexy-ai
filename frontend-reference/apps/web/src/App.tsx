@@ -123,6 +123,8 @@ export default function App() {
   const [authNotice, setAuthNotice] = useState("");
   const [resetToken, setResetToken] = useState(() => window.location.pathname === "/reset-password" ? (new URLSearchParams(window.location.search).get("token") || "") : "");
   const [resetPassword, setResetPassword] = useState("");
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   // Process one-time account links delivered by the transactional email provider.
   useEffect(() => {
@@ -229,6 +231,53 @@ export default function App() {
       projectDocumentRef.current = undefined;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not sign out.");
+    }
+  };
+
+  const deleteAccount = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!window.confirm("Permanently delete your account, projects, uploaded media and exports? This cannot be undone.")) return;
+    setError("");
+    setDeletingAccount(true);
+    try {
+      const csrf = cookieValue("flexy_csrf");
+      if (!csrf) throw new Error("Session security token is missing. Refresh and sign in again.");
+      const response = await fetch(`${API_BASE}/api/auth/account`, {
+        method: "DELETE",
+        credentials: "include",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrf },
+        body: JSON.stringify({ password: deletePassword }),
+      });
+      const payload: unknown = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const detail = payload && typeof payload === "object"
+          ? (payload as Record<string, unknown>).detail
+          : undefined;
+        throw new Error(readableApiError(detail, `Account deletion failed (${response.status}).`));
+      }
+      try {
+        const prefix = `flexy:recovery:${accountId}:`;
+        for (const key of Object.keys(localStorage)) {
+          if (key.startsWith(prefix)) localStorage.removeItem(key);
+        }
+      } catch {
+        // Browser storage may be unavailable; cloud deletion has already succeeded.
+      }
+      setDeletePassword("");
+      setSignedIn(false);
+      setAccount("");
+      setAccountId("");
+      setProjectId("");
+      setProjectLoaded(false);
+      setLoadedProjectId("");
+      setProjectDocument(undefined);
+      projectDocumentRef.current = undefined;
+      setAssets([]);
+      setAuthNotice("Your account and cloud data have been deleted.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Account deletion failed.");
+    } finally {
+      setDeletingAccount(false);
     }
   };
 
@@ -456,7 +505,15 @@ export default function App() {
           <div className="session-row">
             <div><p className="eyebrow">SIGNED IN AS</p><strong>{account}</strong></div>
             <button className="secondary" onClick={() => void signOut()}>Sign out</button>
-          </div>
+          </div>          <section className="panel account-danger-panel" aria-labelledby="delete-account-title">
+            <p className="eyebrow">ACCOUNT CONTROL</p>
+            <h2 id="delete-account-title">Delete account</h2>
+            <p className="hint">Permanently removes your account, cloud projects, uploaded media and rendered exports. You must confirm your current password. This cannot be undone.</p>
+            <form onSubmit={(event) => void deleteAccount(event)}>
+              <label>Confirm password<input type="password" value={deletePassword} onChange={(event) => setDeletePassword(event.target.value)} minLength={12} maxLength={1024} autoComplete="current-password" required /></label>
+              <button className="secondary" type="submit" disabled={deletingAccount || deletePassword.length < 12}>{deletingAccount ? "Deleting account…" : "Permanently delete account"}</button>
+            </form>
+          </section>
           <ProjectDashboard onOpen={(id) => { setProjectId(id); setGraphMode("timeline"); }} />
           {projectId.trim() && <button className="secondary dashboard-back" onClick={() => {
             setProjectId(""); setProjectLoaded(false); setProjectDocument(undefined);

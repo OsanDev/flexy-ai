@@ -4,16 +4,14 @@ This checklist is the final functional gate before calling the Android app relea
 
 ## Latest automated build under test
 
-- Branch: `fix/production-cors-fail-closed` (PR #44; draft and unmerged).
-- Verified commit: `59307f4d74f79bba0c0bce41ac32befb90e83468`.
-- Android push workflow: https://github.com/OsanDev/flexy-ai/actions/runs/51023277403 — passed APK assembly, emulator installation/launch, and artifact upload.
-- Android PR workflow: https://github.com/OsanDev/flexy-ai/actions/runs/51023287632 — passed APK assembly, emulator installation/launch, and artifact upload.
-- Full CI push workflow: https://github.com/OsanDev/flexy-ai/actions/runs/51023277387 — all five jobs passed.
-- Full CI PR workflow: https://github.com/OsanDev/flexy-ai/actions/runs/51023287748 — all five jobs passed.
+- Branch: `feature/account-deletion-readiness` (PR #45; draft and unmerged).
+- Verified commit: `a36dfdcfc794ce067a3df5b1f399c686580e7581`.
+- Android push workflow: https://github.com/OsanDev/flexy-ai/actions/runs/51026488036 — passed APK assembly, emulator installation/launch, and artifact upload.
+- Full CI push workflow: https://github.com/OsanDev/flexy-ai/actions/runs/51026488152 — all five jobs passed.
 - Package ID: `com.flexyai.editor`.
 - Build type: debug APK (not a signed Play Store release).
 - Emulator smoke test accepted the app's recoverable offline/session-unavailable UI because no isolated staging backend is configured. Live registration, media upload, and backend API integration were not exercised.
-- Artifacts are in each Android Actions run's **Artifacts** section and expire on Jan 5, 2027.
+- Latest artifact: `flexy-ai-android-debug` (ID `17532772938`), SHA-256 `68cb582b73f38d2c3e798e2d08146c80914f992e8e4526bfb7cac5c41a92d760`; available in the Android Actions run's **Artifacts** section until Jan 5, 2027.
 
 
 ## Physical-device acceptance — deferred
@@ -49,3 +47,16 @@ Do not include passwords, session cookies, CSRF tokens, API keys, or private med
 - This debug APK is not a signed Play Store release artifact.
 - Release signing must use protected CI secrets or a secure local keystore workflow. Never commit keystores or paste signing passwords into chat.
 - Production security, privacy, accessibility, and operational review remains necessary before public release.
+
+
+## Latest emulator result (Dec 22, 2026)
+
+The account-deletion branch Android workflow [51026488036](https://github.com/OsanDev/flexy-ai/actions/runs/51026488036) completed successfully:
+- Debug APK assembly: PASS.
+- Emulator install and launch: PASS.
+- Artifact archive and upload: PASS.
+- Live Android API/CORS integration: SKIPPED because the isolated Android staging backend has not been configured. The workflow intentionally does not use production as a fallback.
+
+Artifact `flexy-ai-android-debug` (ID `17532772938`) SHA-256: `68cb582b73f38d2c3e798e2d08146c80914f992e8e4526bfb7cac5c41a92d760`. Expires Jan 5, 2027.
+
+Physical-device acceptance remains NOT TESTED. The emulator result is not a substitute for installing and exercising the app on the user's phone.
