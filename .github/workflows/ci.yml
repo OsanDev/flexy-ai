@@ -204,6 +204,8 @@ jobs:
           FLEXY_DATA_DIR: /tmp/flexy-live-e2e-data
           FLEXY_CORS_ORIGINS: http://127.0.0.1:4173
           FLEXY_COOKIE_SECURE: "false"
+          FLEXY_TEST_MODE: "1"
+          FLEXY_TEST_EMAIL_OUTBOX: /tmp/flexy-live-email-outbox.jsonl
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
@@ -220,6 +222,8 @@ jobs:
       - name: Run mocked and live browser workflows
         env:
           VITE_API_BASE_URL: http://127.0.0.1:8000
+          FLEXY_TEST_MODE: "1"
+          FLEXY_TEST_EMAIL_OUTBOX: /tmp/flexy-live-email-outbox.jsonl
         run: npm run test:e2e
 
       - name: Print live backend diagnostics
