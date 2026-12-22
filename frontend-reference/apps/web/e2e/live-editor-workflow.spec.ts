@@ -4,6 +4,28 @@ import { readFileSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+async function verifyRegisteredAccount(page: import("@playwright/test").Page, email: string) {
+  const outbox = process.env.FLEXY_TEST_EMAIL_OUTBOX;
+  if (!outbox) throw new Error("FLEXY_TEST_EMAIL_OUTBOX must be configured for live browser tests.");
+  let token = "";
+  await expect.poll(() => {
+    try {
+      const lines = readFileSync(outbox, "utf8").split("\\n").filter(Boolean);
+      const message = lines.map((line) => JSON.parse(line) as { recipient: string; token: string }).find((item) => item.recipient === email);
+      token = message?.token ?? "";
+    } catch { token = ""; }
+    return token;
+  }, { timeout: 10_000 }).not.toBe("");
+  const api = process.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
+  const verified = await page.request.post(api + "/api/auth/verify", {
+    data: { token },
+    headers: { origin: "http://127.0.0.1:4173" },
+  });
+  expect(verified.status()).toBe(200);
+  await page.getByRole("button", { name: /sign in/i }).click();
+  await expect(page.getByText(email)).toBeVisible();
+}
+
 test("live browser workflow: register, upload media, edit timeline and download real MP4", async ({ page }) => {
   test.setTimeout(120_000);
   const email = `live-e2e-${Date.now()}@example.test`;
@@ -39,7 +61,7 @@ test("live browser workflow: register, upload media, edit timeline and download 
     await page.getByLabel("Email").fill(email);
     await page.getByLabel("Password").fill(password);
     await page.getByRole("button", { name: /create account/i }).click();
-    await expect(page.getByText(email)).toBeVisible();
+    await verifyRegisteredAccount(page, email);
 
     await page.getByLabel("New project name").fill("Live MP4 verification");
     await page.getByRole("button", { name: /create project/i }).click();
