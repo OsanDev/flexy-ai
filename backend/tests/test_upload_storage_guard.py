@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from fastapi.testclient import TestClient
 
 from app import storage
+from auth_helpers import register_verified
 from app import main as main_module
 from app.main import app
 
@@ -21,12 +22,7 @@ def _client_with_project(tmp_path, monkeypatch):
     storage.init_db()
 
     client = TestClient(app)
-    registered = client.post(
-        "/api/auth/register",
-        json={"email": "storage-guard@example.test", "password": PASSWORD},
-        headers={"origin": ORIGIN},
-    )
-    assert registered.status_code == 201
+    register_verified(client, "storage-guard@example.test", PASSWORD, monkeypatch, ORIGIN)
     created = client.post(
         "/api/projects",
         json={"name": "Storage guard", "project": {"id": "storage-guard-project"}, "expected_revision": 0},
