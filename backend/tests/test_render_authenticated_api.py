@@ -1,6 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 from app import main, storage
+from auth_helpers import register_verified
 
 ORIGIN = "http://localhost:5173"
 
@@ -14,24 +15,18 @@ def api_env(tmp_path, monkeypatch):
     monkeypatch.setenv("FLEXY_CORS_ORIGINS", ORIGIN)
     return TestClient(main.app)
 
-def register(client, email):
-    response = client.post(
-        "/api/auth/register",
-        headers={"origin": ORIGIN},
-        json={"email": email, "password": "correct-horse-battery-77"},
-    )
-    assert response.status_code == 201, response.text
-    return response.json()["id"]
+def register(client, email, monkeypatch):
+    return register_verified(client, email, "correct-horse-battery-77", monkeypatch, ORIGIN)["id"]
 
 def test_render_history_requires_login(api_env):
     response = api_env.get("/api/projects/project-a/renders")
     assert response.status_code == 401
 
-def test_two_accounts_cannot_read_or_cancel_each_others_render(api_env):
+def test_two_accounts_cannot_read_or_cancel_each_others_render(api_env, monkeypatch):
     owner = TestClient(main.app)
     other = TestClient(main.app)
-    owner_id = register(owner, "owner@example.test")
-    other_id = register(other, "other@example.test")
+    owner_id = register(owner, "owner@example.test", monkeypatch)
+    other_id = register(other, "other@example.test", monkeypatch)
     assert owner_id != other_id
 
     project = owner.post("/api/projects", json={
@@ -46,11 +41,11 @@ def test_two_accounts_cannot_read_or_cancel_each_others_render(api_env):
     assert other.post("/api/renders/owner-render/cancel").status_code == 404
     assert other.delete("/api/renders/owner-render").status_code == 404
 
-def test_render_download_is_private_and_owner_scoped(api_env):
+def test_render_download_is_private_and_owner_scoped(api_env, monkeypatch):
     owner = TestClient(main.app)
     other = TestClient(main.app)
-    owner_id = register(owner, "download-owner@example.test")
-    register(other, "download-other@example.test")
+    owner_id = register(owner, "download-owner@example.test", monkeypatch)
+    register(other, "download-other@example.test", monkeypatch)
     assert owner.post("/api/projects", json={
         "name": "Export project", "project": {"id": "download-project"},
         "expected_revision": 0,
