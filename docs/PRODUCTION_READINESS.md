@@ -59,6 +59,16 @@ Keep [PR #43](https://github.com/OsanDev/flexy-ai/pull/43) and [PR #44](https://
 
 A new draft change on `feature/account-deletion-readiness` adds a password-confirmed, CSRF-protected `DELETE /api/auth/account` endpoint and a signed-in workspace control. The storage operation checks for queued/processing/cancelling exports, stages owned media, render outputs and scene thumbnails in a same-filesystem quarantine, removes the account's project/version/media/render records, action tokens and sessions in a SQLite transaction, and restores staged files if the database transaction fails. Legacy projects without an owner are intentionally preserved.
 
-Regression tests cover successful deletion and file cleanup, password/CSRF rejection, and refusal while an export is active. The backend suite passed **615 tests** on Dec 22, 2026. Full CI run [51026001046](https://github.com/OsanDev/flexy-ai/actions/runs/51026001046) passed all five jobs: backend/MP4, frontend/typecheck/build, Playwright, dependency audit, and Docker/reverse-proxy integration. Android emulator run [51026001013](https://github.com/OsanDev/flexy-ai/actions/runs/51026001013) was still running at the time of this update; its live-backend integration step was skipped because no isolated backend is configured.
+Regression tests cover successful deletion and file cleanup, password/CSRF rejection, and refusal while an export is active. The backend suite passed **615 tests** on Dec 22, 2026. Full CI run [51026001046](https://github.com/OsanDev/flexy-ai/actions/runs/51026001046) passed all five jobs: backend/MP4, frontend/typecheck/build, Playwright, dependency audit, and Docker/reverse-proxy integration. Android emulator run [51026488036](https://github.com/OsanDev/flexy-ai/actions/runs/51026488036) passed APK assembly, emulator installation/launch, artifact archive, and artifact upload. The live-backend integration step was skipped because no isolated Android backend is configured.
 
 This endpoint deletes data from the primary application storage. It does not establish deletion from future backups, email-provider logs, or other third-party systems. A documented retention policy and backup/restore process remain release gates. Do not describe the product as fully privacy-compliant or production-ready until those policies and operational controls are implemented and verified.
+
+
+### Latest account-deletion branch verification (Dec 22, 2026)
+
+- Branch: `feature/account-deletion-readiness`; current head: `a36dfdcfc794ce067a3df5b1f399c686580e7581`.
+- Full CI push run [51026488152](https://github.com/OsanDev/flexy-ai/actions/runs/51026488152): all five jobs passed, including **615 backend tests**, real MP4 export smoke tests, frontend typecheck/production build, Playwright live-backend browser workflow, dependency audit, and Docker/reverse-proxy auth/project/media smoke tests.
+- Android emulator run [51026488036](https://github.com/OsanDev/flexy-ai/actions/runs/51026488036): passed APK assembly, emulator install/launch, archive, and upload.
+- Android artifact: `flexy-ai-android-debug`, artifact ID `17532772938`, SHA-256 `68cb582b73f38d2c3e798e2d08146c80914f992e8e4526bfb7cac5c41a92d760`, expires Jan 5, 2027.
+- Android live backend/CORS validation remains skipped because no isolated Android staging backend is configured. The successful emulator run verifies the offline entry UI, not live account creation or media upload.
+- PR #45 remains draft, open, and unmerged. No production deployment was performed.
