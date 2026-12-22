@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
@@ -29,6 +30,17 @@ def _public_app_url() -> str:
 
 def send_verification_email(recipient: str, token: str) -> None:
     """Send a single-use verification link; never log or expose the token."""
+    # CI can opt into a private local outbox to exercise registration and
+    # verification without production credentials or external email.
+    outbox = os.getenv("FLEXY_TEST_EMAIL_OUTBOX", "").strip()
+    if os.getenv("FLEXY_TEST_MODE", "").strip() == "1" and outbox:
+        path = Path(outbox).expanduser()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        descriptor = os.open(path, os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600)
+        with os.fdopen(descriptor, "a", encoding="utf-8") as stream:
+            stream.write(json.dumps({"recipient": recipient, "token": token}) + "\\n")
+        return
+
     api_key = os.getenv("RESEND_API_KEY", "").strip()
     sender = os.getenv("FLEXY_EMAIL_FROM", "").strip()
     if not api_key:
