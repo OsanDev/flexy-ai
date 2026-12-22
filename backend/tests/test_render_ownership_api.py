@@ -1,7 +1,7 @@
 from fastapi.testclient import TestClient
 
 from app import storage
-from auth_helpers import register_verified
+from tests.auth_helpers import register_verified
 from app.main import app
 
 
