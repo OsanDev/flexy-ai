@@ -289,7 +289,7 @@ def test_account_deletion_removes_owned_database_rows_and_files(tmp_path, monkey
         )
 
     csrf = client.cookies["flexy_csrf"]
-    deleted = client.delete(
+    deleted = client.request("DELETE",
         "/api/auth/account",
         json={"password": PASSWORD},
         headers={**ORIGIN, "x-csrf-token": csrf},
@@ -321,14 +321,14 @@ def test_account_deletion_removes_owned_database_rows_and_files(tmp_path, monkey
 def test_account_deletion_requires_csrf_and_correct_password(tmp_path, monkeypatch):
     client = _verified_logged_in_client(tmp_path, monkeypatch)
     user_id = client.get("/api/auth/me").json()["id"]
-    no_csrf = client.delete(
+    no_csrf = client.request("DELETE",
         "/api/auth/account",
         json={"password": PASSWORD},
         headers=ORIGIN,
     )
     assert no_csrf.status_code == 403
 
-    wrong_password = client.delete(
+    wrong_password = client.request("DELETE",
         "/api/auth/account",
         json={"password": "not-the-correct-password"},
         headers={**ORIGIN, "x-csrf-token": client.cookies["flexy_csrf"]},
@@ -352,7 +352,7 @@ def test_account_deletion_refuses_active_render_jobs_without_removing_data(tmp_p
             ("busy-render", "busy-project", "processing"),
         )
 
-    response = client.delete(
+    response = client.request("DELETE",
         "/api/auth/account",
         json={"password": PASSWORD},
         headers={**ORIGIN, "x-csrf-token": client.cookies["flexy_csrf"]},
