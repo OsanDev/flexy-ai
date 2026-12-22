@@ -3,6 +3,7 @@ from fastapi.testclient import TestClient
 
 from app import storage
 from app.auth_api import _trusted_client_ip
+from app import auth_api
 from app.main import app
 
 
@@ -18,15 +19,22 @@ def _isolated_client(tmp_path, monkeypatch):
     monkeypatch.setattr(storage, "RENDER_DIR", data_dir / "renders")
     monkeypatch.setenv("FLEXY_COOKIE_SECURE", "false")
     storage.init_db()
-    return TestClient(app)
+    sent = []
+    monkeypatch.setattr(auth_api, "send_verification_email", lambda email, token: sent.append(token))
+    client = TestClient(app)
+    client._verification_tokens = sent
+    return client
 
 
 def _register(client, email):
-    return client.post(
+    response = client.post(
         "/api/auth/register",
         json={"email": email, "password": PASSWORD},
         headers={"origin": ORIGIN},
     )
+    if response.status_code == 202:
+        client.post("/api/auth/verify", json={"token": client._verification_tokens[-1]}, headers={"origin": ORIGIN})
+    return response
 
 
 def _login(client, email, password):
@@ -81,7 +89,7 @@ def test_trusted_proxy_relay_rejects_invalid_client_ip(monkeypatch):
 
 def test_login_throttles_repeated_invalid_credentials(tmp_path, monkeypatch):
     with _isolated_client(tmp_path, monkeypatch) as client:
-        assert _register(client, "login-limit@example.test").status_code == 201
+        assert _register(client, "login-limit@example.test").status_code == 202
 
         for _ in range(5):
             response = _login(client, "login-limit@example.test", "incorrect-password")
