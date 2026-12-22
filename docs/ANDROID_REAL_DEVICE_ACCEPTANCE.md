@@ -4,13 +4,17 @@ This checklist is the final functional gate before calling the Android app relea
 
 ## Latest automated build under test
 
-- Branch: `feature/account-security-lifecycle` (PR #38; draft and unmerged).
-- Latest Android emulator workflow: https://github.com/OsanDev/flexy-ai/actions/runs/49529589531 — build, install, launch, and debug artifact upload passed.
-- Latest full CI workflow: https://github.com/OsanDev/flexy-ai/actions/runs/49529589493 — all five jobs passed.
-- Verified commit: `27671a942bce8b22106bf6aa05269e31e84e2b42`.
-- Package ID: `com.flexyai.editor`
+- Branch: `fix/production-cors-fail-closed` (PR #44; draft and unmerged).
+- Verified commit: `59307f4d74f79bba0c0bce41ac32befb90e83468`.
+- Android push workflow: https://github.com/OsanDev/flexy-ai/actions/runs/51023277403 — passed APK assembly, emulator installation/launch, and artifact upload.
+- Android PR workflow: https://github.com/OsanDev/flexy-ai/actions/runs/51023287632 — passed APK assembly, emulator installation/launch, and artifact upload.
+- Full CI push workflow: https://github.com/OsanDev/flexy-ai/actions/runs/51023277387 — all five jobs passed.
+- Full CI PR workflow: https://github.com/OsanDev/flexy-ai/actions/runs/51023287748 — all five jobs passed.
+- Package ID: `com.flexyai.editor`.
 - Build type: debug APK (not a signed Play Store release).
-- Emulator evidence: Android debug build, emulator installation and launch checks passed. This is not physical-device evidence.
+- Emulator smoke test accepted the app's recoverable offline/session-unavailable UI because no isolated staging backend is configured. Live registration, media upload, and backend API integration were not exercised.
+- Artifacts are in each Android Actions run's **Artifacts** section and expire on Jan 5, 2027.
+
 
 ## Physical-device acceptance — deferred
 
