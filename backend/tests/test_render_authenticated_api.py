@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 from app import main, storage
-from auth_helpers import register_verified
+from tests.auth_helpers import register_verified
 
 ORIGIN = "http://localhost:5173"
 
