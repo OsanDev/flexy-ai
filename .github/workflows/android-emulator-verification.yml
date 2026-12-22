@@ -267,7 +267,9 @@ jobs:
             exit 1
           fi
           "$ANDROID_HOME/emulator/emulator" -accel-check
-          nohup "$ANDROID_HOME/emulator/emulator" -avd flexy-api28 -port 5554 -no-window -accel on -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -memory 2048 -cores 2 > /tmp/flexy-emulator.log 2>&1 &
+          # The test CA is installed into the disposable emulator system trust store below.
+          # -writable-system is required for adb remount to make /system writable.
+          nohup "$ANDROID_HOME/emulator/emulator" -avd flexy-api28 -port 5554 -no-window -accel on -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none -camera-front none -memory 2048 -cores 2 -writable-system > /tmp/flexy-emulator.log 2>&1 &
           emulator_pid=$!
           cleanup() {
             adb -s emulator-5554 emu kill >/dev/null 2>&1 || true
