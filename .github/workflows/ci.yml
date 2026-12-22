@@ -272,9 +272,10 @@ jobs:
         if: always()
         run: |
           python -m pip install --upgrade pip pip-audit
-          # Temporary, narrowly scoped exception: Pillow 13.1.0 contains the upstream
-          # fix for CVE-2026-137940 but is not yet published on PyPI (scheduled release
-          # is 2027-01-02). The advisory affects ImageMath integer DIV/MOD operators;
-          # this application does not use PIL.ImageMath. Re-run the full audit and
-          # remove this exception as soon as the fixed release is available.
+          # Temporary, narrowly scoped exception: the upstream Pillow fix is in
+          # signed commit f1d7ae17507a9131ee5f7599dd045a6ef4d40e08 and GHSA-rr9w-vmjp-9cg9
+          # marks 13.1.0 as patched, but the official 13.1.0 package is not yet on PyPI.
+          # The affected code is ImageMath integer DIV/MOD. A backend AST regression test
+          # forbids direct and dynamic PIL.ImageMath imports until the fixed release lands.
+          # Remove this exception immediately after installing the official patched release.
           pip-audit --ignore-vuln CVE-2026-137940 -r backend/requirements.txt
