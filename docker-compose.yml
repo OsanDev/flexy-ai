@@ -28,6 +28,8 @@ services:
   frontend:
     environment:
       FLEXY_BACKEND_HOST: "backend"
+      # Local-only placeholder; always override with a unique secret outside local development.
+      FLEXY_TRUSTED_PROXY_SECRET: "${FLEXY_TRUSTED_PROXY_SECRET:-local-compose-only-not-for-production-rotate-before-deploy}"
     build:
       context: ./frontend-reference/apps/web
       args:
