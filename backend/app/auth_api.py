@@ -5,6 +5,8 @@ from pydantic import BaseModel, Field
 from . import storage
 from .auth_core import (AuthError, InvalidCredentials, authenticate, create_session,
                         create_user, resolve_session, revoke_session)
+from .email_delivery import EmailDeliveryError, send_verification_email
+from .email_verification import consume_token, issue_token
 
 router = APIRouter(prefix="/api/auth", tags=["authentication"])
 COOKIE = "flexy_session"
@@ -15,6 +17,8 @@ LOGIN_MAX_ATTEMPTS_PER_IDENTITY = 5
 LOGIN_MAX_ATTEMPTS_PER_IP = 20
 REGISTER_WINDOW_SECONDS = 60 * 60
 REGISTER_MAX_ATTEMPTS_PER_IP = 10
+VERIFY_RESEND_WINDOW_SECONDS = 60 * 60
+VERIFY_RESEND_MAX_ATTEMPTS = 3
 
 
 def _trusted_client_ip(request: Request) -> str:
@@ -168,8 +172,8 @@ def csrf_token(request: Request, response: Response):
                             secure=secure, samesite=same_site, path="/")
     return {"csrf_token": token}
 
-@router.post("/register", status_code=201)
-def register(payload: Credentials, request: Request, response: Response):
+@router.post("/register", status_code=202)
+def register(payload: Credentials, request: Request):
     _origin_check(request)
     db = storage.connect()
     try:
@@ -180,15 +184,76 @@ def register(payload: Credentials, request: Request, response: Response):
             db, registration_key, now, REGISTER_MAX_ATTEMPTS_PER_IP, REGISTER_WINDOW_SECONDS
         )
         user = create_user(db, payload.email, payload.password)
-        token, _ = create_session(db, user.id)
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     except AuthError as exc:
         raise HTTPException(409, "An account with that email already exists.") from exc
     finally:
         db.close()
-    _issue(response, token)
-    return {"id": user.id, "email": user.email}
+
+    try:
+        verification_token = issue_token(user.id)
+        send_verification_email(user.email, verification_token)
+    except (EmailDeliveryError, ValueError) as exc:
+        # The account remains unverified. The resend endpoint can recover after
+        # the provider configuration or transient outage is corrected.
+        raise HTTPException(
+            503,
+            "Your account was created but the verification email could not be sent. Try resending the verification email.",
+        ) from None
+    return {
+        "verification_required": True,
+        "message": "Check your email for a verification link before signing in.",
+    }
+
+
+class VerificationRequest(BaseModel):
+    token: str = Field(min_length=1, max_length=512)
+
+
+class ResendVerificationRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+
+
+@router.post("/verify")
+def verify_email(payload: VerificationRequest, request: Request):
+    _origin_check(request)
+    if not consume_token(payload.token):
+        raise HTTPException(400, "This verification link is invalid, expired, or already used.")
+    return {"verified": True, "message": "Email verified. You can now sign in."}
+
+
+@router.post("/resend-verification", status_code=202)
+def resend_verification(payload: ResendVerificationRequest, request: Request):
+    _origin_check(request)
+    email = payload.email.strip().casefold()
+    client_ip = _client_ip(request)
+    key = _rate_limit_key("verify-resend", f"{client_ip}\\0{email}")
+    db = storage.connect()
+    try:
+        now = int(time.time())
+        _check_rate_limit(db, key, now, VERIFY_RESEND_WINDOW_SECONDS)
+        _record_rate_limit_attempt(db, key, now, VERIFY_RESEND_MAX_ATTEMPTS, VERIFY_RESEND_WINDOW_SECONDS)
+        row = db.execute(
+            "SELECT id,email,email_verified_at,is_active FROM users WHERE email=?",
+            (email,),
+        ).fetchone()
+    finally:
+        db.close()
+
+    # Keep the response identical for unknown, inactive, and already-verified
+    # accounts so this endpoint cannot be used to enumerate registered emails.
+    if row is not None and row["is_active"] and not row["email_verified_at"]:
+        try:
+            token = issue_token(row["id"])
+            send_verification_email(row["email"], token)
+        except (EmailDeliveryError, ValueError):
+            # Do not reveal account existence or provider diagnostics.
+            pass
+    return {
+        "accepted": True,
+        "message": "If an unverified account exists for that address, a new verification email will be sent.",
+    }
 
 
 @router.post("/login")
@@ -214,6 +279,9 @@ def login(payload: Credentials, request: Request, response: Response):
                 db, ip_key, now, LOGIN_MAX_ATTEMPTS_PER_IP, LOGIN_WINDOW_SECONDS
             )
             raise HTTPException(401, "Invalid email or password.") from exc
+        verified = db.execute("SELECT email_verified_at FROM users WHERE id=?", (user.id,)).fetchone()
+        if verified is None or not verified["email_verified_at"]:
+            raise HTTPException(403, "Verify your email address before signing in.")
         _clear_rate_limit(db, identity_key)
         token, _ = create_session(db, user.id)
     finally:
