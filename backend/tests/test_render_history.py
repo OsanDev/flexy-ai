@@ -2,6 +2,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from app import main, storage
+from tests.auth_helpers import register_verified
 
 
 @pytest.fixture
@@ -13,10 +14,8 @@ def history_env(tmp_path, monkeypatch):
     monkeypatch.setenv("FLEXY_COOKIE_SECURE", "false")
     monkeypatch.setenv("FLEXY_CORS_ORIGINS", "http://localhost:5173")
     client = TestClient(main.app)
-    response = client.post("/api/auth/register", headers={"origin": "http://localhost:5173"},
-        json={"email": "render-history@example.test", "password": "correct-horse-battery-77"})
-    assert response.status_code == 201, response.text
-    owner_id = response.json()["id"]
+    account = register_verified(client, "render-history@example.test", "correct-horse-battery-77", monkeypatch)
+    owner_id = account["id"]
     for project_id, name in (("project-a", "A"), ("project-b", "B")):
         created = client.post("/api/projects", json={"name": name, "project": {"id": project_id}, "expected_revision": 0})
         assert created.status_code == 200, created.text
