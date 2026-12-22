@@ -5,7 +5,7 @@ from pydantic import BaseModel, Field
 from . import storage
 from .auth_core import (AuthError, InvalidCredentials, authenticate, create_session,
                         create_user, resolve_session, revoke_session)
-from .auth_tokens import issue_action_token, consume_email_verification, consume_password_reset
+from .auth_tokens import issue_action_token, consume_email_verification, consume_password_reset, ensure_token_schema
 from .email_delivery import EmailDeliveryError, send_transactional_email
 
 router = APIRouter(prefix="/api/auth", tags=["authentication"])
@@ -115,6 +115,9 @@ class ActionTokenPayload(BaseModel):
     token: str = Field(min_length=20, max_length=256)
 
 class PasswordResetPayload(ActionTokenPayload):
+    password: str = Field(min_length=12, max_length=1024)
+
+class DeleteAccountPayload(BaseModel):
     password: str = Field(min_length=12, max_length=1024)
 
 def _send_account_action(email: str, token: str, purpose: str) -> None:
@@ -377,3 +380,38 @@ def logout(request: Request, response: Response):
     response.delete_cookie(COOKIE, path="/")
     response.delete_cookie(CSRF, path="/")
     return {"logged_out": True}
+
+
+
+@router.delete("/account")
+def delete_account(
+    payload: DeleteAccountPayload,
+    request: Request,
+    response: Response,
+    user=Depends(current_user),
+):
+    """Permanently delete the authenticated account after password + CSRF checks."""
+    _csrf_check(request)
+    db = storage.connect()
+    try:
+        try:
+            authenticate(db, user.email, payload.password)
+        except InvalidCredentials as exc:
+            raise HTTPException(403, "Password confirmation failed.") from exc
+        ensure_token_schema(db)
+        db.commit()
+    finally:
+        db.close()
+
+    try:
+        deleted = storage.delete_account_for_owner(user.id)
+    except storage.ActiveAccountRenderJobsError as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except (OSError, ValueError) as exc:
+        raise HTTPException(500, "Account deletion could not safely remove all stored files. Contact support before retrying.") from exc
+
+    if not deleted:
+        raise HTTPException(404, "Account not found.")
+    response.delete_cookie(COOKIE, path="/")
+    response.delete_cookie(CSRF, path="/")
+    return {"deleted": True}
