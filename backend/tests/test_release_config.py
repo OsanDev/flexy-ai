@@ -85,7 +85,7 @@ def test_production_app_startup_registers_only_explicit_cors_origins():
             "-c",
             (
                 "import json; from app.main import app; "
-                "print(json.dumps(next(m.options['allow_origins'] for m in app.user_middleware "
+                "print(json.dumps(next(m.kwargs['allow_origins'] for m in app.user_middleware "
                 "if m.cls.__name__ == 'CORSMiddleware')))"
             ),
         ],
