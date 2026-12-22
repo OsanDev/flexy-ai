@@ -880,7 +880,11 @@ def create_render(project_id: str, request: RenderRequest,
         status = 404 if message == "Project not found." else 422
         raise HTTPException(status, message) from exc
     job_id = str(uuid.uuid4())
-    if not storage.create_job_for_owner(user.id, job_id, project_id):
+    try:
+        created = storage.create_job_for_owner(user.id, job_id, project_id)
+    except storage.RenderCapacityExceeded as exc:
+        raise HTTPException(429, str(exc), headers={"Retry-After": "30"}) from exc
+    if not created:
         raise HTTPException(404, "Project not found.")
     background_tasks.add_task(run_render_job, job_id, graph)
     return {"id": job_id, "status": "queued", "status_url": f"/api/renders/{job_id}"}

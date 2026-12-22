@@ -1,5 +1,6 @@
 from fastapi.testclient import TestClient
 import pytest
+from unittest.mock import patch
 
 from app import main, storage
 
@@ -25,9 +26,12 @@ def history_env(tmp_path, monkeypatch):
 
 
 def test_project_render_history_is_scoped_and_newest_first(history_env):
-    storage.create_job_for_owner(history_env.owner_id, "old", "project-a")
-    storage.create_job_for_owner(history_env.owner_id, "new", "project-a")
-    storage.create_job_for_owner(history_env.owner_id, "other-project", "project-b")
+    # This history test intentionally creates three records; capacity behavior
+    # is covered separately by the render admission tests.
+    with patch.object(storage, "MAX_ACTIVE_RENDER_JOBS", 3):
+        storage.create_job_for_owner(history_env.owner_id, "old", "project-a")
+        storage.create_job_for_owner(history_env.owner_id, "new", "project-a")
+        storage.create_job_for_owner(history_env.owner_id, "other-project", "project-b")
     storage.update_job("old", status="failed", progress=0, error="bad export")
     storage.update_job("new", status="cancelled", progress=0)
 

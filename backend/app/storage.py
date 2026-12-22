@@ -11,6 +11,7 @@ DATA_DIR = Path(os.environ.get("FLEXY_DATA_DIR", str(Path(__file__).resolve().pa
 DB_PATH = DATA_DIR / "flexy.sqlite3"
 MEDIA_DIR = DATA_DIR / "media"
 RENDER_DIR = DATA_DIR / "renders"
+MAX_ACTIVE_RENDER_JOBS = 2
 
 def safe_storage_path(directory: Path, filename: str) -> Path:
     """Resolve a database-provided storage name without permitting path escape.
@@ -35,12 +36,16 @@ def ensure_dirs() -> None:
 
 def connect() -> sqlite3.Connection:
     ensure_dirs()
-    db = sqlite3.connect(DB_PATH)
+    db = sqlite3.connect(DB_PATH, timeout=10)
     db.row_factory = sqlite3.Row
     return db
 
 class ProjectVersionConflict(Exception):
     """Raised when a save is based on an outdated cloud revision."""
+
+
+class RenderCapacityExceeded(Exception):
+    """Raised when the server has reached its global active-render limit."""
 
 
 def init_db() -> None:
@@ -710,13 +715,24 @@ def get_media_for_owner(owner_id: str, media_id: str, project_id: str | None = N
 
 
 def create_job_for_owner(owner_id: str, job_id: str, project_id: str) -> bool:
-    """Create a render job only when its project belongs to the authenticated owner."""
+    """Atomically enforce the global render limit and owner-scope job creation."""
     with connect() as db:
+        # Serialize admission decisions across API workers/processes. Counting and
+        # inserting in one write transaction prevents simultaneous requests from
+        # all observing the same free slot.
+        db.execute("BEGIN IMMEDIATE")
         project = db.execute(
             "SELECT id FROM projects WHERE id=? AND owner_id=?", (project_id, owner_id)
         ).fetchone()
         if project is None:
             return False
+        active = db.execute(
+            "SELECT COUNT(*) FROM render_jobs WHERE status IN ('queued','processing','cancelling')"
+        ).fetchone()[0]
+        if active >= MAX_ACTIVE_RENDER_JOBS:
+            raise RenderCapacityExceeded(
+                f"Render capacity is full ({MAX_ACTIVE_RENDER_JOBS} active jobs). Try again when an export finishes."
+            )
         db.execute(
             "INSERT INTO render_jobs(id,project_id,status) VALUES(?,?,?)",
             (job_id, project_id, "queued"),
