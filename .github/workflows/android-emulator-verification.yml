@@ -10,6 +10,7 @@ on:
       - "integration/**"
       - "feature/**"
       - "fix/**"
+      - "test/**"
   pull_request:
     branches:
       - main
@@ -57,15 +58,82 @@ jobs:
         working-directory: frontend-reference/apps/web
         run: npm install --no-audit --no-fund
 
-      - name: Validate production API origin for Android
+      - name: Start disposable isolated backend and HTTPS tunnel
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/jodivk-android-test-data"
+          docker build -t jodivk-android-ci-backend .
+          docker run -d --name jodivk-android-ci-backend -p 127.0.0.1:8000:8000 \
+            -e FLEXY_DATA_DIR=/data -e FLEXY_ENV=test \
+            -e FLEXY_TEST_AUTO_VERIFY_EMAIL=true \
+            -e FLEXY_COOKIE_SECURE=true -e FLEXY_COOKIE_SAMESITE=none \
+            -e FLEXY_CORS_ORIGINS=https://localhost \
+            -v "$RUNNER_TEMP/jodivk-android-test-data:/data" jodivk-android-ci-backend
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8000/api/health >/dev/null; then break; fi
+            if [ "$attempt" -eq 60 ]; then docker logs jodivk-android-ci-backend; exit 1; fi
+            sleep 2
+          done
+          # Use Cloudflare's official container image instead of downloading a
+          # release binary from GitHub, which can be denied by hosted-runner egress.
+          docker pull cloudflare/cloudflared:latest
+          # Quick Tunnel hostnames can occasionally be published before their DNS
+          # records are resolvable from the runner. Rotate to a fresh tunnel rather
+          # than waiting three minutes on one unusable hostname.
+          endpoint_ready=""
+          api_origin=""
+          last_probe=""
+          for tunnel_attempt in 1 2 3; do
+            docker rm -f jodivk-cloudflared >/dev/null 2>&1 || true
+            # Host networking lets the tunnel container reach the disposable
+            # backend bound to the runner loopback interface.
+            docker run -d --name jodivk-cloudflared --network host cloudflare/cloudflared:latest --no-autoupdate tunnel --protocol http2 --url http://127.0.0.1:8000 >/dev/null
+            tunnel_url=""
+            for attempt in $(seq 1 30); do
+              tunnel_url="$(docker logs jodivk-cloudflared 2>&1 | grep -Eo 'https://[a-z0-9-]+\.trycloudflare\.com' | head -n 1 || true)"
+              if [ -n "$tunnel_url" ]; then break; fi
+              sleep 2
+            done
+            if [ -z "$tunnel_url" ]; then
+              echo "Quick Tunnel attempt $tunnel_attempt did not produce a URL."
+              continue
+            fi
+            echo "Checking disposable backend through Quick Tunnel attempt $tunnel_attempt."
+            # Quick Tunnel DNS publication can lag tunnel creation. Give each
+            # hostname up to three minutes to propagate before rotating it.
+            for attempt in $(seq 1 90); do
+              last_probe="$(curl --silent --show-error --connect-timeout 5 --max-time 10 -w ' HTTP_STATUS=%{http_code} REMOTE_IP=%{remote_ip}' "$tunnel_url/api/health" 2>&1 || true)"
+              if printf '%s' "$last_probe" | grep -q '"status":"ok"'; then
+                api_origin="$tunnel_url"
+                endpoint_ready="1"
+                break
+              fi
+              sleep 2
+            done
+            if [ "$endpoint_ready" = "1" ]; then break; fi
+            echo "Quick Tunnel attempt $tunnel_attempt was not reachable: $last_probe"
+          done
+          if [ "$endpoint_ready" != "1" ]; then
+            echo "No temporary HTTPS tunnel returned the isolated backend health response after 3 fresh attempts."
+            echo "Last public health probe: $last_probe"
+            echo "DNS lookup:"
+            if [ -n "$api_origin" ]; then
+              getent ahosts "$(printf '%s' "$api_origin" | sed 's#https://##')" || true
+            fi
+            echo "cloudflared diagnostics:"
+            docker logs jodivk-cloudflared 2>&1 || true
+            exit 1
+          fi
+          echo "Disposable Android backend and temporary HTTPS endpoint are reachable."
+          echo "ANDROID_TEST_API_BASE_URL=$api_origin" >> "$GITHUB_ENV"
+      - name: Validate isolated test API origin for Android
         working-directory: frontend-reference/apps/web
-        env:
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://flexy-ai-backend-production.up.railway.app' }}
         run: |
           node --input-type=module <<'NODE'
-          const raw = process.env.VITE_API_BASE_URL?.trim();
+          const raw = process.env.ANDROID_TEST_API_BASE_URL?.trim();
           if (!raw) {
-            throw new Error("No Android API origin is configured. Set the GitHub Actions repository variable VITE_API_BASE_URL or restore the documented production HTTPS fallback.");
+            throw new Error("Disposable isolated Android test backend was not started. Production fallback is intentionally disabled.");
           }
           let api;
           try { api = new URL(raw); }
@@ -73,10 +141,12 @@ jobs:
           if (api.protocol !== "https:" || !api.hostname || api.username || api.password || api.search || api.hash || (api.pathname !== "/" && api.pathname !== "")) {
             throw new Error("VITE_API_BASE_URL must be an HTTPS origin only, without credentials, path, query, or fragment.");
           }
-          console.log("Android API origin validated:", api.origin);
+          if (api.hostname === "flexy-ai-backend-production.up.railway.app") {
+            throw new Error("The Android emulator workflow must never target the production backend. Configure a dedicated isolated test backend.");
+          }
+          console.log("Android isolated test API origin validated:", api.origin);
 
-          // Confirm the configured production backend is reachable before packaging
-          // an APK that would otherwise open successfully but fail at sign-in.
+          // Confirm the isolated test backend is reachable before packaging the emulator APK.
           const health = await fetch(`${api.origin}/api/health`, {
             signal: AbortSignal.timeout(15000),
           });
@@ -113,9 +183,7 @@ jobs:
 
       - name: Typecheck and build web assets
         working-directory: frontend-reference/apps/web
-        env:
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://flexy-ai-backend-production.up.railway.app' }}
-        run: npm run build
+        run: VITE_API_BASE_URL="$ANDROID_TEST_API_BASE_URL" npm run build
 
       - name: Install Capacitor toolchain
         working-directory: frontend-reference/apps/web
@@ -168,6 +236,45 @@ jobs:
           PY
           npx cap sync android
 
+          # Capacitor's https://localhost page calls the separately hosted API.
+          # Android WebView blocks third-party cookies by default, even when the
+          # API correctly sets Secure; SameSite=None cookies. Enable them only
+          # in this app WebView; the cookies remain scoped to the API hostname.
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          candidates = list(Path("android/app/src/main/java").rglob("MainActivity.java"))
+          if len(candidates) != 1:
+              raise SystemExit(f"Expected exactly one Java MainActivity, found {len(candidates)}")
+          path = candidates[0]
+          source = path.read_text()
+          if "setAcceptThirdPartyCookies" not in source:
+              package = re.search(r"^package [^;]+;\s*", source, re.M)
+              if not package:
+                  raise SystemExit("MainActivity package declaration not found")
+              imports = "\nimport android.os.Bundle;\nimport android.webkit.CookieManager;\nimport android.webkit.WebView;"
+              source = source[:package.end()] + imports + source[package.end():]
+              class_open = re.search(r"public class MainActivity extends BridgeActivity\s*\{", source)
+              if not class_open:
+                  raise SystemExit("Unexpected Capacitor MainActivity template")
+              method = """
+              @Override
+              public void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  WebView webView = getBridge().getWebView();
+                  if (webView == null) {
+                      throw new IllegalStateException("Capacitor WebView is not initialized");
+                  }
+                  CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
+              }
+          """
+              source = source[:class_open.end()] + method + source[class_open.end():]
+              path.write_text(source)
+          if "CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true)" not in source:
+              raise SystemExit("Android WebView third-party cookie support was not configured")
+          print(f"Configured API-host-scoped session cookies in {path}")
+          PY
+
       - name: Verify Android backup protections
         working-directory: frontend-reference/apps/web
         run: |
@@ -209,6 +316,9 @@ jobs:
           done
           echo "Gradle assemble failed after 3 attempts"
           exit 1
+
+      - name: Install media test tools
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
 
       - name: Install and launch on Android emulator
         run: |
@@ -272,6 +382,11 @@ jobs:
           adb -s emulator-5554 shell getprop sys.boot_completed
           bash .github/scripts/android-emulator-smoke.sh
 
+      - name: Stop disposable backend and HTTPS tunnel
+        if: always()
+        run: |
+          docker rm -f jodivk-cloudflared jodivk-android-ci-backend 2>/dev/null || true
+          sudo rm -rf "$RUNNER_TEMP/jodivk-android-test-data"
       - name: Archive Android debug artifacts
         if: success()
         working-directory: frontend-reference/apps/web/android
@@ -285,5 +400,6 @@ jobs:
           path: |
             frontend-reference/apps/web/android/app/build/outputs/apk/debug/app-debug.apk
             frontend-reference/apps/web/android-project-debug.zip
+            artifacts/android-emulator/
           if-no-files-found: error
           retention-days: 14

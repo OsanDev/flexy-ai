@@ -2,6 +2,25 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      // Android System WebView versions may lack Object.fromEntries.
+      // Keep the editor compatible with older supported WebView runtimes.
+      if (typeof Object.fromEntries !== "function") {
+        Object.fromEntries = function (iterable) {
+          var result = {};
+          var iterator = iterable != null && typeof Symbol !== "undefined" && iterable[Symbol.iterator];
+          if (typeof iterator !== "function") throw new TypeError("Object.fromEntries requires an iterable");
+          var entries = iterator.call(iterable);
+          var step;
+          while (!(step = entries.next()).done) {
+            var pair = step.value;
+            if (Object(pair) !== pair) throw new TypeError("Iterator value is not an entry object");
+            Object.defineProperty(result, pair[0], { value: pair[1], writable: true, enumerable: true, configurable: true });
+          }
+          return result;
+        };
+      }
+    </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="theme-color" content="#101828" />
     <meta name="mobile-web-app-capable" content="yes" />

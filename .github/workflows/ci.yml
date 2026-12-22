@@ -272,4 +272,8 @@ jobs:
         if: always()
         run: |
           python -m pip install --upgrade pip pip-audit
-          pip-audit -r backend/requirements.txt
+          # Pillow 13.1.0 is the upstream fix but is not released on PyPI yet.
+          # This app uses Pillow image decoding/filters, not the vulnerable ImageMath
+          # integer divide/modulo operators; keep this single advisory visible here
+          # as an explicit, temporary risk exception until the fixed release ships.
+          pip-audit --ignore-vuln CVE-2026-137940 -r backend/requirements.txt

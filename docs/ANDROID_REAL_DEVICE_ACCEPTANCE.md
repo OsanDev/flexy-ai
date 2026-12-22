@@ -4,13 +4,15 @@ This checklist is the final functional gate before calling the Android app relea
 
 ## Latest automated build under test
 
-- Branch: `feature/account-security-lifecycle` (PR #38; draft and unmerged).
-- Latest Android emulator workflow: https://github.com/OsanDev/flexy-ai/actions/runs/49529589531 — build, install, launch, and debug artifact upload passed.
-- Latest full CI workflow: https://github.com/OsanDev/flexy-ai/actions/runs/49529589493 — all five jobs passed.
-- Verified commit: `27671a942bce8b22106bf6aa05269e31e84e2b42`.
-- Package ID: `com.flexyai.editor`
+- Branch: `test/android-ephemeral-backend-webview` (PR #43; draft and unmerged).
+- Verified commit: `d287f53d425a27bf7278cf60665b6e07fe5dddfe`.
+- Android PR workflow: https://github.com/OsanDev/flexy-ai/actions/runs/50968169024 — APK build, emulator install/launch, and packaged WebView acceptance passed, including registration, media upload, timeline editing, project persistence after reload/reopen, real MP4 export/download/FFprobe, and debug artifact upload.
+- Push-triggered Android workflow: https://github.com/OsanDev/flexy-ai/actions/runs/50968165668 — passed.
+- Full CI workflow: https://github.com/OsanDev/flexy-ai/actions/runs/50968169075 — all five jobs passed: dependency audit, frontend typecheck/timeline tests/production build, Docker/reverse-proxy integration, Playwright browser workflow, and backend/real MP4 tests. The backend audit currently has a temporary explicit exception for `CVE-2026-137940`; this is not a fully clean vulnerability audit. Remove the exception and upgrade Pillow once the fixed release is available on PyPI.
+- Debug APK artifact: `flexy-ai-android-debug`, artifact ID `17509903149` (expires 2027-01-05).
+- Package ID: `com.flexyai.editor`.
 - Build type: debug APK (not a signed Play Store release).
-- Emulator evidence: Android debug build, emulator installation and launch checks passed. This is not physical-device evidence.
+- The CI APK is configured to use a disposable HTTPS backend created inside the workflow and shut down at job completion. It is evidence for automated emulator acceptance, not a reusable physical-device test build.
 
 ## Physical-device acceptance — deferred
 
