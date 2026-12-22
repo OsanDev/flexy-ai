@@ -2,14 +2,14 @@
 
 **Status: Not approved for public production release.** Account verification and password recovery are implemented on `feature/account-security-lifecycle` and pass automated tests. Resend rate-limit, reset-token expiry, and provider-failure behavior have additional regression tests in the current change set. Real provider delivery, physical-device acceptance, signed release, and operational gates remain open.
 
-## Latest automated baseline
+## Current verification
 
-- Branch: `feature/account-security-lifecycle` (PR #38 is draft and unmerged). This branch builds on the editor work in PR #36; neither PR is approved for merge or deployment.
-- Latest full CI: [run 49529589493](https://github.com/OsanDev/flexy-ai/actions/runs/49529589493) — all five jobs passed: frontend typecheck/timeline tests/production build, backend tests and real MP4 smoke tests, Playwright browser workflow, Docker Compose/reverse-proxy integration, and frontend/backend dependency vulnerability audits.
-- Latest Android emulator: [run 49529589531](https://github.com/OsanDev/flexy-ai/actions/runs/49529589531) — debug APK build, emulator installation, launch, and artifact upload passed.
-- Verified commit: `27671a942bce8b22106bf6aa05269e31e84e2b42`.
+- PR #44: [Fail closed on production CORS origin defaults](https://github.com/OsanDev/flexy-ai/pull/44) — open, draft, unmerged. It adds a production-only explicit CORS allowlist, aligned authentication Origin checks, and regression tests.
+- On the preceding PR #44 commit, frontend typecheck/timeline tests/build, backend tests/real MP4 smoke tests, and Playwright passed. Docker integration and Android emulator verification were still running when the dependency audit failed.
+- The audit exposed a critical Vite advisory affecting 6.4.5 and a temporary Pillow advisory on 13.0.0. Vite was upgraded to 6.4.6. Pillow 13.1.0 is scheduled for 2027-01-02 and is not yet published on PyPI; CI therefore carries a narrowly scoped, documented exception for CVE-2026-137940 until the fixed release is available.
+- The Vite and Pillow audit changes are committed to PR #44; their new CI results are pending. Do not treat the earlier partial results as verification of the latest commit.
 
-These results establish automated build, backend/media, browser workflow, Docker integration, dependency-audit, and emulator coverage on the latest checked commit. Account lifecycle tests use a mocked email sender; no real Resend delivery was proven. These runs do not establish physical-device acceptance, production deployment readiness, release signing, or live third-party AI/email provider operation.
+Automated checks do not establish physical-device acceptance, production deployment readiness, release signing, or live third-party AI/email provider operation. Account lifecycle tests use a mocked email sender; real Resend delivery remains unverified.
 
 ## Release gates
 
@@ -36,4 +36,4 @@ These results establish automated build, backend/media, browser workflow, Docker
 
 ## Release decision
 
-Keep [PR #36](https://github.com/OsanDev/flexy-ai/pull/36) and [PR #38](https://github.com/OsanDev/flexy-ai/pull/38) in draft. Do not merge, deploy, or publish until all open release gates are completed and reviewed. Green CI or a successful emulator launch is not a substitute for physical-device, security, operational, and signing evidence.
+Keep [PR #43](https://github.com/OsanDev/flexy-ai/pull/43) and [PR #44](https://github.com/OsanDev/flexy-ai/pull/44) in draft. Do not merge, deploy, or publish until all open release gates are completed and reviewed. Green CI or a successful emulator launch is not a substitute for physical-device, security, operational, and signing evidence.
