@@ -9,11 +9,19 @@
 - The dependency audit passed with one explicitly ignored Pillow finding, so it is not a clean audit. The Vite advisory affecting 6.4.5 was addressed by upgrading Vite to 6.4.6.
 - Pillow's upstream [GHSA-rr9w-vmjp-9cg9](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9) was publicly published on Dec 21, 2026. It identifies versions through 13.0.0 as affected and 13.1.0 as patched. The official [PyPI project page](https://pypi.org/project/pillow/) still lists 13.0.0 as the latest published release as of Dec 22, 2026; therefore the patched release is not yet installable from the official package index.
 - Until the official patched package is available, CI has one narrowly scoped exception for `CVE-2026-137940`. A backend AST regression test blocks direct and dynamic imports of `PIL.ImageMath` in production app code, the specific vulnerable API surface. This is a compensating control, not a clean dependency audit. Remove the exception immediately after upgrading to the official patched release and rerunning the audit without ignores.
-- The ImageMath guard and updated audit rationale are committed to PR #44. The latest main CI and Android emulator runs passed on the same commit listed above. The Pillow exception remains temporary and must be removed only after the official patched package is published and installed.
+- The ImageMath guard and updated audit rationale are committed to PR #44. The Pillow exception remains temporary and must be removed only after the official patched package is published and installed.
 
 Automated checks do not establish physical-device acceptance, production deployment readiness, release signing, or live third-party AI/email provider operation. Account lifecycle tests use a mocked email sender; real Resend delivery remains unverified.
 
 - Android verification builds now require the GitHub Actions repository variables `VITE_TEST_API_BASE_URL` and `FLEXY_ANDROID_TEST_BACKEND_ACK`. The first must point to a separately provisioned isolated test/staging backend over HTTPS; the second must equal `isolated-non-production-backend` only after an operator confirms that isolation. The known production Railway hostname is explicitly rejected. The workflow no longer falls back to the production backend. Configure these variables in repository Settings → Secrets and variables → Actions → Variables before the Android workflow can pass. Do not put credentials in either variable.
+
+### Latest Android CI status (Dec 22, 2026)
+
+- Latest PR #44 head: `75e5d4123462ee19eb0e9c877f9e7076d66346eb`.
+- Main verification run [51014603636](https://github.com/OsanDev/flexy-ai/actions/runs/51014603636) passed.
+- Android emulator run [51014603606](https://github.com/OsanDev/flexy-ai/actions/runs/51014603606) stopped at the intentional fail-closed configuration gate. The log confirms both `VITE_TEST_API_BASE_URL` and `FLEXY_ANDROID_TEST_BACKEND_ACK` were unset. No APK was built or uploaded in this run.
+- This is a configuration blocker, not evidence of an Android compile or emulator failure. Do not weaken the guard or point it at production to make CI green. Provision and verify an isolated backend first, then configure the two repository Actions variables described above and rerun the workflow.
+- The last successful Android emulator run was an earlier commit and does not validate the current PR head's staging-only workflow. Emulator launch also does not prove physical-device acceptance or app-level registration/upload/export flows.
 
 ## Release gates
 
