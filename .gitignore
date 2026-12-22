@@ -26,3 +26,6 @@ data/*
 .env.*
 !.env.example
 !.env.local.example
+
+# Generated Capacitor Android project
+/frontend-reference/apps/web/android/
