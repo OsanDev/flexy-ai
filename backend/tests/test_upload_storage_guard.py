@@ -3,7 +3,7 @@ from types import SimpleNamespace
 from fastapi.testclient import TestClient
 
 from app import storage
-from auth_helpers import register_verified
+from tests.auth_helpers import register_verified
 from app import main as main_module
 from app.main import app
 
