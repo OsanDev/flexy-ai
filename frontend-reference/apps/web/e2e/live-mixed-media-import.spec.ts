@@ -10,7 +10,7 @@ async function verifyRegisteredAccount(page: import("@playwright/test").Page, em
   let token = "";
   await expect.poll(() => {
     try {
-      const lines = readFileSync(outbox, "utf8").split("\\n").filter(Boolean);
+      const lines = readFileSync(outbox, "utf8").split("\n").filter(Boolean);
       const message = lines.map((line) => JSON.parse(line) as { recipient: string; token: string }).find((item) => item.recipient === email);
       token = message?.token ?? "";
     } catch { token = ""; }
