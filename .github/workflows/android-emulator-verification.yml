@@ -61,6 +61,7 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Validate isolated Android API origin and WebView CORS
+        if: ${{ vars.VITE_TEST_API_BASE_URL != '' && vars.FLEXY_ANDROID_TEST_BACKEND_ACK == 'isolated-non-production-backend' }}
         working-directory: frontend-reference/apps/web
         env:
           VITE_API_BASE_URL: ${{ vars.VITE_TEST_API_BASE_URL }}
@@ -69,18 +70,11 @@ jobs:
           node ../../../.github/scripts/validate-android-test-backend.mjs
           node --input-type=module <<'NODE'
           const api = new URL(process.env.VITE_API_BASE_URL.trim());
-
-          // Confirm the isolated test backend is reachable before packaging an APK.
           const health = await fetch(`${api.origin}/api/health`, {
             signal: AbortSignal.timeout(15000),
           });
-          if (!health.ok) {
-            throw new Error(`Android backend health check failed: HTTP ${health.status}`);
-          }
-          console.log("Backend health endpoint reachable:", health.status);
-
-          // Capacitor serves the app from https://localhost. Check the exact
-          // credentialed CORS preflight the WebView needs for JSON auth requests.
+          if (!health.ok) throw new Error(`Android backend health check failed: HTTP ${health.status}`);
+          console.log("Isolated Android test backend health check passed:", health.status);
           const preflight = await fetch(`${api.origin}/api/auth/login`, {
             method: "OPTIONS",
             headers: {
@@ -105,11 +99,16 @@ jobs:
           console.log("Android WebView credentialed CORS preflight passed.");
           NODE
 
+      - name: Explain isolated backend integration test is unavailable
+        if: ${{ vars.VITE_TEST_API_BASE_URL == '' || vars.FLEXY_ANDROID_TEST_BACKEND_ACK != 'isolated-non-production-backend' }}
+        run: |
+          echo "::notice::Android APK build and emulator launch will run with a reserved .invalid API hostname."
+          echo "::notice::Live registration, upload, and API integration checks are NOT run without an explicitly acknowledged isolated staging backend."
+
       - name: Typecheck and build web assets
         working-directory: frontend-reference/apps/web
         env:
-          VITE_API_BASE_URL: ${{ vars.VITE_TEST_API_BASE_URL }}
-          FLEXY_ANDROID_TEST_BACKEND_ACK: ${{ vars.FLEXY_ANDROID_TEST_BACKEND_ACK }}
+          VITE_API_BASE_URL: ${{ vars.VITE_TEST_API_BASE_URL || 'https://android-build.invalid' }}
         run: npm run build
 
       - name: Install Capacitor toolchain
