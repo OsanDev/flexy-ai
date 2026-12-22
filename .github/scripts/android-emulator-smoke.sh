@@ -80,4 +80,27 @@ if [[ "$app_ready" != "true" ]]; then
   exit 1
 fi
 
+
+echo "Verifying the production sign-in screen is rendered inside Android WebView..."
+webview_ready=false
+for attempt in $(seq 1 30); do
+  if adb shell uiautomator dump /sdcard/flexy-window.xml >/dev/null 2>&1; then
+    hierarchy="$(adb shell cat /sdcard/flexy-window.xml 2>/dev/null | tr -d '\r' || true)"
+    if grep -Fq "Sign in to continue" <<<"$hierarchy"; then
+      webview_ready=true
+      break
+    fi
+  fi
+  sleep 2
+done
+if [[ "$webview_ready" != "true" ]]; then
+  echo "Expected sign-in screen was not exposed by Android WebView accessibility hierarchy"
+  adb shell uiautomator dump /sdcard/flexy-window.xml || true
+  adb shell cat /sdcard/flexy-window.xml || true
+  adb logcat -d -t 2500 || true
+  exit 1
+fi
+
+echo "PASS: FLEXY AI sign-in screen rendered in Android WebView"
+
 echo "PASS: FLEXY AI installed and launched on Android emulator (PID $pid)"

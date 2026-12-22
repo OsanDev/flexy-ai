@@ -9,6 +9,7 @@ on:
     branches:
       - main
       - "build/**"
+      - "integration/**"
   workflow_dispatch:
 
 permissions:
