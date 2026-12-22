@@ -5,13 +5,13 @@
 ## Latest automated baseline
 
 - Latest end-to-end verification branch: `test/android-ephemeral-backend-webview` (PR #43; draft and unmerged).
-- Verified commit: `b6fc8c8ed8e9f73eaa3f99c79ed6ac64b0871127`.
-- Full CI: [run 50764217172](https://github.com/OsanDev/flexy-ai/actions/runs/50764217172) — all five jobs passed: frontend typecheck/timeline tests/production build, backend tests and real MP4 smoke tests, Playwright browser workflow, Docker Compose/reverse-proxy integration, and dependency vulnerability audits.
-- Android emulator: [PR run 50764217111](https://github.com/OsanDev/flexy-ai/actions/runs/50764217111) — APK build, emulator install/launch, WebView registration, media upload, timeline editing, persistence after reload/reopen, real MP4 export/download/FFprobe, and artifact upload passed. [Push run 50764207362](https://github.com/OsanDev/flexy-ai/actions/runs/50764207362) also passed.
-- Debug APK artifact: `flexy-ai-android-debug`, artifact ID `17422785813`, expires 2027-01-04.
+- Verified commit: `d287f53d425a27bf7278cf60665b6e07fe5dddfe`.
+- Full CI: [run 50968169075](https://github.com/OsanDev/flexy-ai/actions/runs/50968169075) — all five jobs passed: frontend typecheck/timeline tests/production build, backend tests and real MP4 smoke tests, Playwright browser workflow, Docker Compose/reverse-proxy integration, and dependency vulnerability audits.
+- Android emulator: [PR run 50968169024](https://github.com/OsanDev/flexy-ai/actions/runs/50968169024) — APK build, emulator install/launch, WebView registration, media upload, timeline editing, persistence after reload/reopen, real MP4 export/download/FFprobe, and artifact upload passed. [Push run 50968165668](https://github.com/OsanDev/flexy-ai/actions/runs/50968165668) also passed.
+- Debug APK artifact: `flexy-ai-android-debug`, artifact ID `17509903149`, expires 2027-01-05.
 - PR #43 uses a disposable isolated backend and temporary HTTPS tunnel. The workflow tears both down after the run; its APK is not a reusable physical-device build.
 
-These results establish automated build, backend/media, browser workflow, Docker integration, dependency-audit, and packaged Android emulator end-to-end coverage on the verified commit. Account lifecycle tests use a mocked email sender; no real Resend delivery was proven. These runs do not establish physical-device acceptance, production deployment readiness, release signing, or live third-party AI/email provider operation.
+These results establish automated build, backend/media, browser workflow, Docker integration, dependency-audit, and packaged Android emulator end-to-end coverage on the verified commit. **Security audit caveat:** the backend dependency audit explicitly ignores `CVE-2026-137940` because the upstream fixed Pillow release was not yet available on PyPI; the audit is green with that temporary exception, not clean. Remove the ignore and upgrade Pillow when the fixed release is published. Account lifecycle tests use a mocked email sender; no real Resend delivery was proven. These runs do not establish physical-device acceptance, production deployment readiness, release signing, or live third-party AI/email provider operation.
 
 ## Release gates
 
