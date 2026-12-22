@@ -53,3 +53,12 @@ Automated checks do not establish physical-device acceptance, production deploym
 ## Release decision
 
 Keep [PR #43](https://github.com/OsanDev/flexy-ai/pull/43) and [PR #44](https://github.com/OsanDev/flexy-ai/pull/44) in draft. Do not merge, deploy, or publish until all open release gates are completed and reviewed. Green CI or a successful emulator launch is not a substitute for physical-device, security, operational, and signing evidence.
+
+
+### Account deletion lifecycle change (Dec 22, 2026)
+
+A new draft change on `feature/account-deletion-readiness` adds a password-confirmed, CSRF-protected `DELETE /api/auth/account` endpoint and a signed-in workspace control. The storage operation checks for queued/processing/cancelling exports, stages owned media, render outputs and scene thumbnails in a same-filesystem quarantine, removes the account's project/version/media/render records, action tokens and sessions in a SQLite transaction, and restores staged files if the database transaction fails. Legacy projects without an owner are intentionally preserved.
+
+Regression tests cover successful deletion and file cleanup, password/CSRF rejection, and refusal while an export is active. These tests have been added but **are not yet verified by a completed CI run**.
+
+This endpoint deletes data from the primary application storage. It does not establish deletion from future backups, email-provider logs, or other third-party systems. A documented retention policy and backup/restore process remain release gates. Do not describe the product as fully privacy-compliant or production-ready until those policies and operational controls are implemented and verified.
