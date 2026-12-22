@@ -5,7 +5,7 @@
 ## Current verification
 
 - PR #44: [Fail closed on production CORS origin defaults](https://github.com/OsanDev/flexy-ai/pull/44) — open, draft, unmerged. It adds a production-only explicit CORS allowlist, aligned authentication Origin checks, and regression tests.
-- On commit `72422a9786a4474da6bb706f53aef0398afdf09f`, all five PR CI jobs passed: backend tests/real MP4 smoke tests (610 tests), frontend typecheck/timeline tests/production build, Playwright, dependency audit, and Docker/reverse-proxy integration. The Android emulator workflow also completed successfully, including debug APK assembly, emulator install/launch, and artifact upload. Run links: [main CI](https://github.com/OsanDev/flexy-ai/actions/runs/51010787124) and [Android emulator](https://github.com/OsanDev/flexy-ai/actions/runs/51010787138).
+- On current PR #44 head `59307f4d74f79bba0c0bce41ac32befb90e83468`, all five full-CI jobs passed on both push and PR runs. The checks include backend tests/real MP4 smoke tests, frontend typecheck/timeline tests/production build, Playwright browser workflows, dependency audit, and Docker/reverse-proxy integration. Both Android workflows also passed debug APK assembly, emulator install/launch, and artifact upload. Run links: [push full CI](https://github.com/OsanDev/flexy-ai/actions/runs/51023277387), [PR full CI](https://github.com/OsanDev/flexy-ai/actions/runs/51023287748), [Android push](https://github.com/OsanDev/flexy-ai/actions/runs/51023277403), and [Android PR](https://github.com/OsanDev/flexy-ai/actions/runs/51023287632).
 - The dependency audit passed with one explicitly ignored Pillow finding, so it is not a clean audit. The Vite advisory affecting 6.4.5 was addressed by upgrading Vite to 6.4.6.
 - Pillow's upstream [GHSA-rr9w-vmjp-9cg9](https://github.com/python-pillow/Pillow/security/advisories/GHSA-rr9w-vmjp-9cg9) was publicly published on Dec 21, 2026. It identifies versions through 13.0.0 as affected and 13.1.0 as patched. The official [PyPI project page](https://pypi.org/project/pillow/) still lists 13.0.0 as the latest published release as of Dec 22, 2026; therefore the patched release is not yet installable from the official package index.
 - Until the official patched package is available, CI has one narrowly scoped exception for `CVE-2026-137940`. A backend AST regression test blocks direct and dynamic imports of `PIL.ImageMath` in production app code, the specific vulnerable API surface. This is a compensating control, not a clean dependency audit. Remove the exception immediately after upgrading to the official patched release and rerunning the audit without ignores.
@@ -13,15 +13,18 @@
 
 Automated checks do not establish physical-device acceptance, production deployment readiness, release signing, or live third-party AI/email provider operation. Account lifecycle tests use a mocked email sender; real Resend delivery remains unverified.
 
-- Android verification builds now require the GitHub Actions repository variables `VITE_TEST_API_BASE_URL` and `FLEXY_ANDROID_TEST_BACKEND_ACK`. The first must point to a separately provisioned isolated test/staging backend over HTTPS; the second must equal `isolated-non-production-backend` only after an operator confirms that isolation. The known production Railway hostname is explicitly rejected. The workflow no longer falls back to the production backend. Configure these variables in repository Settings → Secrets and variables → Actions → Variables before the Android workflow can pass. Do not put credentials in either variable.
+- Android CI can build and launch the debug app without a staging backend by using a reserved `.invalid` API hostname. This safely exercises APK assembly and the WebView entry/recovery UI without contacting production. Live registration, media upload, API integration, and backend CORS checks are skipped unless both `VITE_TEST_API_BASE_URL` and `FLEXY_ANDROID_TEST_BACKEND_ACK=isolated-non-production-backend` are configured for a separately provisioned, verified non-production backend over HTTPS. Never point this workflow at production or weaken the isolation gate.
 
-### Latest Android CI status (Dec 22, 2026)
+### Latest CI status (Dec 22, 2026)
 
-- Latest PR #44 head: `75e5d4123462ee19eb0e9c877f9e7076d66346eb`.
-- Main verification run [51014603636](https://github.com/OsanDev/flexy-ai/actions/runs/51014603636) passed.
-- Android emulator run [51014603606](https://github.com/OsanDev/flexy-ai/actions/runs/51014603606) stopped at the intentional fail-closed configuration gate. The log confirms both `VITE_TEST_API_BASE_URL` and `FLEXY_ANDROID_TEST_BACKEND_ACK` were unset. No APK was built or uploaded in this run.
-- This is a configuration blocker, not evidence of an Android compile or emulator failure. Do not weaken the guard or point it at production to make CI green. Provision and verify an isolated backend first, then configure the two repository Actions variables described above and rerun the workflow.
-- The last successful Android emulator run was an earlier commit and does not validate the current PR head's staging-only workflow. Emulator launch also does not prove physical-device acceptance or app-level registration/upload/export flows.
+- Current PR #44 head: `59307f4d74f79bba0c0bce41ac32befb90e83468`.
+- Push full-CI run [51023277387](https://github.com/OsanDev/flexy-ai/actions/runs/51023277387): all five jobs passed.
+- PR full-CI run [51023287748](https://github.com/OsanDev/flexy-ai/actions/runs/51023287748): all five jobs passed.
+- Android push run [51023277403](https://github.com/OsanDev/flexy-ai/actions/runs/51023277403) and Android PR run [51023287632](https://github.com/OsanDev/flexy-ai/actions/runs/51023287632): both passed APK assembly, emulator installation/launch, artifact archive, and artifact upload.
+- Android emulator verification used the expected offline/recovery entry UI because no isolated staging backend is configured. It proves APK build and emulator startup, not live registration, uploads, or API integration.
+- The Android debug artifacts are available from each Actions run's **Artifacts** section and expire on Jan 5, 2027.
+- The dependency audit still contains one documented, narrowly scoped Pillow CVE exception; a green job does not mean the dependency set is vulnerability-free.
+
 
 ## Release gates
 
