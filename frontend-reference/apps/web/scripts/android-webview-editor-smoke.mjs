@@ -59,8 +59,8 @@ try {
     if(!ok){const controls=await evaluate("({labels:[...document.querySelectorAll('label')].map(x=>x.innerText.trim()),fields:[...document.querySelectorAll('input,textarea,select')].map(x=>({tag:x.tagName,type:x.type||null,placeholder:x.getAttribute('placeholder'),aria:x.getAttribute('aria-label'),name:x.name||null,value:x.value||null,outer:x.outerHTML.slice(0,500)})),body:document.body.innerText.slice(-6000)})");throw new Error("Control not found: "+label+"; available controls="+JSON.stringify(controls));}
   };
   const click = async name => {
-    const ok=await evaluate(`(() => {const b=[...document.querySelectorAll('button')].find(x=>x.innerText.trim().toLowerCase().includes(${JSON.stringify(name.toLowerCase())}));if(!b)return false;b.click();return true})()`);
-    assert.equal(ok,true,"Button not found: "+name);
+    const result=await evaluate(`(() => {const buttons=[...document.querySelectorAll('button')];const b=buttons.find(x=>x.innerText.trim().toLowerCase().includes(${JSON.stringify(name.toLowerCase())}));if(!b)return {ok:false,buttons:buttons.map(x=>({text:x.innerText.trim(),disabled:x.disabled,aria:x.getAttribute('aria-label')})),body:document.body?document.body.innerText.slice(-5000):null};b.click();return {ok:true,text:b.innerText.trim(),disabled:b.disabled}})()`);
+    assert.equal(result.ok,true,"Button not found: "+name+"; WebView state="+JSON.stringify(result));
   };
 
   await send("Runtime.enable"); await send("Page.enable");
@@ -116,6 +116,9 @@ try {
   // Reinstall a render-only observer in the reopened project before starting export.
   const renderHook = await evaluate("(() => { window.__jodivk={render:null}; const originalFetch=window.fetch; if(typeof originalFetch!==\"function\") return false; window.fetch=async (...args) => { const response=await originalFetch.apply(window,args); try { const request=args[0]; const url=new URL(typeof request===\"string\"?request:request.url,location.href); if(url.pathname.startsWith(\"/api/renders/\") && !url.pathname.endsWith(\"/download\")) response.clone().json().then(data=>{window.__jodivk.render=data;window.__jodivk.downloadUrl=new URL(data.download_url||('/api/renders/'+data.id+'/download'),response.url).href;}).catch(()=>{}); } catch {} return response; }; return true; })()");
   assert.equal(renderHook,true,"Could not install post-reload render observer");
+  // Graph validation and the render panel update asynchronously in the WebView.
+  // Wait for the real enabled action instead of racing React's state update.
+  await waitFor(`[...document.querySelectorAll('button')].some(button=>button.innerText.trim().toLowerCase().includes('start export') && !button.disabled)`,"enabled Start export action after graph validation",30000);
   await click("Start export"); await waitFor("window.__jodivk.render && window.__jodivk.render.status==='completed'","MP4 render",90000);
   const render=await evaluate("window.__jodivk.render");
   const downloadUrl=await evaluate("window.__jodivk.downloadUrl");
