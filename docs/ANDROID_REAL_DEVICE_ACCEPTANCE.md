@@ -5,10 +5,11 @@ This checklist is the final functional gate before calling the Android app relea
 ## Latest automated build under test
 
 - Branch: `test/android-ephemeral-backend-webview` (PR #43; draft and unmerged).
-- Verified commit: `02a1624b039846483200a4e1ed2347106730b793`.
-- Android emulator workflow: https://github.com/OsanDev/flexy-ai/actions/runs/50724680560 — APK build, emulator install/launch, full WebView registration, media upload, timeline edit, persistence after reload, real MP4 export/download/FFprobe, and debug artifact upload passed.
-- Push-triggered Android run: https://github.com/OsanDev/flexy-ai/actions/runs/50724670703 — passed.
-- Full CI workflow: https://github.com/OsanDev/flexy-ai/actions/runs/50724680475 — all five jobs passed.
+- Verified commit: `b6fc8c8ed8e9f73eaa3f99c79ed6ac64b0871127`.
+- Android PR workflow: https://github.com/OsanDev/flexy-ai/actions/runs/50764217111 — APK build, emulator install/launch, and packaged WebView acceptance passed, including registration, media upload, timeline editing, project persistence after reload/reopen, real MP4 export/download/FFprobe, and debug artifact upload.
+- Push-triggered Android workflow: https://github.com/OsanDev/flexy-ai/actions/runs/50764207362 — passed.
+- Full CI workflow: https://github.com/OsanDev/flexy-ai/actions/runs/50764217172 — all five jobs passed: dependency audit, frontend typecheck/timeline tests/production build, Docker/reverse-proxy integration, Playwright browser workflow, and backend/real MP4 tests.
+- Debug APK artifact: `flexy-ai-android-debug`, artifact ID `17422785813` (expires 2027-01-04).
 - Package ID: `com.flexyai.editor`.
 - Build type: debug APK (not a signed Play Store release).
 - The CI APK is configured to use a disposable HTTPS backend created inside the workflow and shut down at job completion. It is evidence for automated emulator acceptance, not a reusable physical-device test build.
