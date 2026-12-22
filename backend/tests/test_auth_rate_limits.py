@@ -18,9 +18,10 @@ def _isolated_client(tmp_path, monkeypatch):
     monkeypatch.setattr(storage, "MEDIA_DIR", data_dir / "media")
     monkeypatch.setattr(storage, "RENDER_DIR", data_dir / "renders")
     monkeypatch.setenv("FLEXY_COOKIE_SECURE", "false")
+    monkeypatch.setenv("FLEXY_CORS_ORIGINS", ORIGIN)
     storage.init_db()
     sent = []
-    monkeypatch.setattr(auth_api, "send_verification_email", lambda email, token: sent.append(token))
+    monkeypatch.setattr(auth_api, "send_verification_email", lambda email, token: sent.append((email, token)))
     client = TestClient(app)
     client._verification_tokens = sent
     return client
@@ -33,7 +34,9 @@ def _register(client, email):
         headers={"origin": ORIGIN},
     )
     if response.status_code == 202:
-        client.post("/api/auth/verify", json={"token": client._verification_tokens[-1]}, headers={"origin": ORIGIN})
+        token = next(token for recipient, token in reversed(client._verification_tokens) if recipient == email)
+        verified = client.post("/api/auth/verify", json={"token": token}, headers={"origin": ORIGIN})
+        assert verified.status_code == 200, verified.text
     return response
 
 
@@ -105,7 +108,7 @@ def test_registration_is_throttled_per_client_ip(tmp_path, monkeypatch):
     with _isolated_client(tmp_path, monkeypatch) as client:
         for index in range(10):
             response = _register(client, f"new-user-{index}@example.test")
-            assert response.status_code == 201
+            assert response.status_code == 202
 
         blocked = _register(client, "eleventh-user@example.test")
         assert blocked.status_code == 429
@@ -114,7 +117,7 @@ def test_registration_is_throttled_per_client_ip(tmp_path, monkeypatch):
 
 def test_successful_login_clears_identity_failures(tmp_path, monkeypatch):
     with _isolated_client(tmp_path, monkeypatch) as client:
-        assert _register(client, "login-reset@example.test").status_code == 201
+        assert _register(client, "login-reset@example.test").status_code == 202
 
         for _ in range(4):
             assert _login(client, "login-reset@example.test", "incorrect-password").status_code == 401
