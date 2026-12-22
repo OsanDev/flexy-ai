@@ -231,3 +231,135 @@ def test_password_reset_request_hides_email_delivery_failure(tmp_path, monkeypat
         assert response.json() == {
             "message": "If an active account exists, password reset instructions will be sent."
         }
+
+
+def _verified_logged_in_client(tmp_path, monkeypatch, email="delete@example.test"):
+    sent = _capture_mail(monkeypatch)
+    client = _client(tmp_path, monkeypatch)
+    assert _register(client, email).status_code == 202
+    token = _token(sent[-1])
+    assert client.post("/api/auth/verify-email", json={"token": token}, headers=ORIGIN).status_code == 200
+    assert client.post(
+        "/api/auth/login",
+        json={"email": email, "password": PASSWORD},
+        headers=ORIGIN,
+    ).status_code == 200
+    return client
+
+
+def test_account_deletion_removes_owned_database_rows_and_files(tmp_path, monkeypatch):
+    client = _verified_logged_in_client(tmp_path, monkeypatch)
+    user_id = client.get("/api/auth/me").json()["id"]
+
+    project_id = "owned-project"
+    media_id = "media-123"
+    data_dir = storage.DATA_DIR
+    storage.MEDIA_DIR.mkdir(parents=True, exist_ok=True)
+    storage.RENDER_DIR.mkdir(parents=True, exist_ok=True)
+    thumbnail_dir = data_dir / "thumbnails"
+    thumbnail_dir.mkdir(parents=True, exist_ok=True)
+    media_file = storage.MEDIA_DIR / "owned-upload.mp4"
+    render_file = storage.RENDER_DIR / "owned-export.mp4"
+    thumbnail_file = thumbnail_dir / f"{media_id}-1000.jpg"
+    media_file.write_bytes(b"media")
+    render_file.write_bytes(b"render")
+    thumbnail_file.write_bytes(b"thumbnail")
+
+    with storage.connect() as db:
+        db.execute(
+            "INSERT INTO projects(id,owner_id,name,project_json) VALUES(?,?,?,?)",
+            (project_id, user_id, "Owned project", "{}"),
+        )
+        db.execute(
+            "INSERT INTO project_versions(project_id,revision,name,project_json) VALUES(?,?,?,?)",
+            (project_id, 1, "Owned project", "{}"),
+        )
+        db.execute(
+            "INSERT INTO media(id,project_id,filename,stored_name,mime_type,size_bytes) "
+            "VALUES(?,?,?,?,?,?)",
+            (media_id, project_id, "source.mp4", media_file.name, "video/mp4", 5),
+        )
+        db.execute(
+            "INSERT INTO render_jobs(id,project_id,status,output_name) VALUES(?,?,?,?)",
+            ("finished-render", project_id, "completed", render_file.name),
+        )
+        db.execute(
+            "INSERT INTO projects(id,owner_id,name,project_json) VALUES(?,?,?,?)",
+            ("legacy-unowned-project", None, "Legacy", "{}"),
+        )
+
+    csrf = client.cookies["flexy_csrf"]
+    deleted = client.delete(
+        "/api/auth/account",
+        json={"password": PASSWORD},
+        headers={**ORIGIN, "x-csrf-token": csrf},
+    )
+    assert deleted.status_code == 200
+    assert deleted.json() == {"deleted": True}
+    assert client.get("/api/auth/me").status_code == 401
+    assert client.cookies.get("flexy_session") is None
+    assert not media_file.exists()
+    assert not render_file.exists()
+    assert not thumbnail_file.exists()
+
+    with storage.connect() as db:
+        assert db.execute("SELECT 1 FROM users WHERE id=?", (user_id,)).fetchone() is None
+        assert db.execute("SELECT 1 FROM projects WHERE id=?", (project_id,)).fetchone() is None
+        assert db.execute(
+            "SELECT 1 FROM projects WHERE id='legacy-unowned-project'"
+        ).fetchone() is not None
+        assert db.execute("SELECT 1 FROM media WHERE id=?", (media_id,)).fetchone() is None
+        assert db.execute(
+            "SELECT 1 FROM render_jobs WHERE id='finished-render'"
+        ).fetchone() is None
+        assert db.execute(
+            "SELECT 1 FROM auth_action_tokens WHERE user_id=?", (user_id,)
+        ).fetchone() is None
+        assert db.execute("SELECT 1 FROM sessions WHERE user_id=?", (user_id,)).fetchone() is None
+
+
+def test_account_deletion_requires_csrf_and_correct_password(tmp_path, monkeypatch):
+    client = _verified_logged_in_client(tmp_path, monkeypatch)
+    user_id = client.get("/api/auth/me").json()["id"]
+    no_csrf = client.delete(
+        "/api/auth/account",
+        json={"password": PASSWORD},
+        headers=ORIGIN,
+    )
+    assert no_csrf.status_code == 403
+
+    wrong_password = client.delete(
+        "/api/auth/account",
+        json={"password": "not-the-correct-password"},
+        headers={**ORIGIN, "x-csrf-token": client.cookies["flexy_csrf"]},
+    )
+    assert wrong_password.status_code == 403
+    assert client.get("/api/auth/me").status_code == 200
+    with storage.connect() as db:
+        assert db.execute("SELECT 1 FROM users WHERE id=?", (user_id,)).fetchone() is not None
+
+
+def test_account_deletion_refuses_active_render_jobs_without_removing_data(tmp_path, monkeypatch):
+    client = _verified_logged_in_client(tmp_path, monkeypatch)
+    user_id = client.get("/api/auth/me").json()["id"]
+    with storage.connect() as db:
+        db.execute(
+            "INSERT INTO projects(id,owner_id,name,project_json) VALUES(?,?,?,?)",
+            ("busy-project", user_id, "Busy project", "{}"),
+        )
+        db.execute(
+            "INSERT INTO render_jobs(id,project_id,status) VALUES(?,?,?)",
+            ("busy-render", "busy-project", "processing"),
+        )
+
+    response = client.delete(
+        "/api/auth/account",
+        json={"password": PASSWORD},
+        headers={**ORIGIN, "x-csrf-token": client.cookies["flexy_csrf"]},
+    )
+    assert response.status_code == 409
+    assert "active export" in response.json()["detail"]
+    assert client.get("/api/auth/me").status_code == 200
+    with storage.connect() as db:
+        assert db.execute("SELECT 1 FROM users WHERE id=?", (user_id,)).fetchone() is not None
+        assert db.execute("SELECT 1 FROM projects WHERE id='busy-project'").fetchone() is not None
