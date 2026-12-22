@@ -13,7 +13,7 @@ def duplicate_env(tmp_path, monkeypatch):
     monkeypatch.setenv("FLEXY_COOKIE_SECURE", "false")
     monkeypatch.setenv("FLEXY_CORS_ORIGINS", "http://localhost:5173")
     client = TestClient(main.app)
-    from auth_helpers import register_verified
+    from tests.auth_helpers import register_verified
     register_verified(client, "duplicate_env@example.test", "correct-horse-battery-77", monkeypatch)
     return client
 
