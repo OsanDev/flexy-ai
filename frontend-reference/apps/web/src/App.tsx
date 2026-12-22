@@ -255,9 +255,13 @@ export default function App() {
           : undefined;
         throw new Error(readableApiError(detail, `Account deletion failed (${response.status}).`));
       }
-      const prefix = `flexy:recovery:${accountId}:`;
-      for (const key of Object.keys(localStorage)) {
-        if (key.startsWith(prefix)) localStorage.removeItem(key);
+      try {
+        const prefix = `flexy:recovery:${accountId}:`;
+        for (const key of Object.keys(localStorage)) {
+          if (key.startsWith(prefix)) localStorage.removeItem(key);
+        }
+      } catch {
+        // Browser storage may be unavailable; cloud deletion has already succeeded.
       }
       setDeletePassword("");
       setSignedIn(false);
