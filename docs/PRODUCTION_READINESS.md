@@ -13,6 +13,8 @@
 
 Automated checks do not establish physical-device acceptance, production deployment readiness, release signing, or live third-party AI/email provider operation. Account lifecycle tests use a mocked email sender; real Resend delivery remains unverified.
 
+- Android verification builds now require the GitHub Actions repository variables `VITE_TEST_API_BASE_URL` and `FLEXY_ANDROID_TEST_BACKEND_ACK`. The first must point to a separately provisioned isolated test/staging backend over HTTPS; the second must equal `isolated-non-production-backend` only after an operator confirms that isolation. The known production Railway hostname is explicitly rejected. The workflow no longer falls back to the production backend. Configure these variables in repository Settings → Secrets and variables → Actions → Variables before the Android workflow can pass. Do not put credentials in either variable.
+
 ## Release gates
 
 | Gate | Status | Required evidence |
@@ -32,6 +34,7 @@ Automated checks do not establish physical-device acceptance, production deploym
 ## Deployment configuration notes
 
 - Set `FLEXY_ENV=production` (or `prod`) in the production backend and provide the exact public frontend origin(s) in `FLEXY_CORS_ORIGINS`, comma-separated. Production now fails closed when this allowlist is missing; localhost development origins are not added automatically. Keep `https://localhost` only in non-production/test environments for the Android WebView acceptance flow.
+- Android CI requires a dedicated isolated backend configured through `VITE_TEST_API_BASE_URL` and the explicit isolation acknowledgement `FLEXY_ANDROID_TEST_BACKEND_ACK=isolated-non-production-backend`. The Android workflow rejects the known production Railway hostname and has no production fallback. The backend itself must be separately provisioned and verified as non-production; the acknowledgement is an operator assertion, not automatic proof of isolation.
 - `docker-compose.yml` is a local integration setup: it uses local HTTP origins and disables secure cookies for local testing. Do not copy those values into a public deployment.
 - `frontend-reference/apps/web/nginx.conf` uses `FLEXY_BACKEND_HOST` for the TLS upstream and injects `FLEXY_TRUSTED_PROXY_SECRET` from runtime environment. Production must supply a real backend DNS hostname and a high-entropy matching secret.
 - The backend stores SQLite data, uploaded media, and render outputs under `FLEXY_DATA_DIR`. Production operations must back up and restore the database and media together consistently.
