@@ -119,6 +119,21 @@ jobs:
             exit 1
           fi
 
+          if docker run --rm \
+            -e FLEXY_BACKEND_HOST=localhost \
+            --entrypoint /docker-entrypoint.sh flexy-ai-frontend:latest nginx -t; then
+            echo "Missing trusted proxy secret unexpectedly passed validation" >&2
+            exit 1
+          fi
+
+          if docker run --rm \
+            -e FLEXY_BACKEND_HOST=localhost \
+            -e FLEXY_TRUSTED_PROXY_SECRET=too-short \
+            --entrypoint /docker-entrypoint.sh flexy-ai-frontend:latest nginx -t; then
+            echo "Weak trusted proxy secret unexpectedly passed validation" >&2
+            exit 1
+          fi
+
       - name: Smoke-test proxied auth, project creation and media upload
         run: |
           set -euo pipefail
