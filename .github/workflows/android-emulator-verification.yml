@@ -60,12 +60,13 @@ jobs:
       - name: Validate production API origin for Android
         working-directory: frontend-reference/apps/web
         env:
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://flexy-ai-backend-production.up.railway.app' }}
+          VITE_API_BASE_URL: ${{ vars.VITE_TEST_API_BASE_URL }}
+          FLEXY_ANDROID_TEST_BACKEND_ACK: ${{ vars.FLEXY_ANDROID_TEST_BACKEND_ACK }}
         run: |
           node --input-type=module <<'NODE'
           const raw = process.env.VITE_API_BASE_URL?.trim();
           if (!raw) {
-            throw new Error("No Android API origin is configured. Set the GitHub Actions repository variable VITE_API_BASE_URL or restore the documented production HTTPS fallback.");
+            throw new Error("No Android API origin is configured. VITE_TEST_API_BASE_URL is required. Configure it as a dedicated isolated test/staging backend URL in GitHub Actions repository variables; production fallback is intentionally disabled.");
           }
           let api;
           try { api = new URL(raw); }
@@ -73,7 +74,13 @@ jobs:
           if (api.protocol !== "https:" || !api.hostname || api.username || api.password || api.search || api.hash || (api.pathname !== "/" && api.pathname !== "")) {
             throw new Error("VITE_API_BASE_URL must be an HTTPS origin only, without credentials, path, query, or fragment.");
           }
-          console.log("Android API origin validated:", api.origin);
+          if (api.hostname === "flexy-ai-backend-production.up.railway.app") {
+            throw new Error("The known production Railway backend is blocked from Android verification builds. Configure a dedicated isolated test backend.");
+          }
+          if (process.env.FLEXY_ANDROID_TEST_BACKEND_ACK !== "isolated-non-production-backend") {
+            throw new Error("Set FLEXY_ANDROID_TEST_BACKEND_ACK to the exact value isolated-non-production-backend only after confirming that VITE_TEST_API_BASE_URL points to an isolated non-production backend.");
+          }
+          console.log("Isolated Android test API origin validated:", api.origin);
 
           // Confirm the configured production backend is reachable before packaging
           // an APK that would otherwise open successfully but fail at sign-in.
@@ -114,7 +121,8 @@ jobs:
       - name: Typecheck and build web assets
         working-directory: frontend-reference/apps/web
         env:
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://flexy-ai-backend-production.up.railway.app' }}
+          VITE_API_BASE_URL: ${{ vars.VITE_TEST_API_BASE_URL }}
+          FLEXY_ANDROID_TEST_BACKEND_ACK: ${{ vars.FLEXY_ANDROID_TEST_BACKEND_ACK }}
         run: npm run build
 
       - name: Install Capacitor toolchain
