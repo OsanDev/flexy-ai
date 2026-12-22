@@ -38,7 +38,7 @@ def send_verification_email(recipient: str, token: str) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         descriptor = os.open(path, os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600)
         with os.fdopen(descriptor, "a", encoding="utf-8") as stream:
-            stream.write(json.dumps({"recipient": recipient, "token": token}) + "\\n")
+            stream.write(json.dumps({"recipient": recipient, "token": token}) + "\n")
         return
 
     api_key = os.getenv("RESEND_API_KEY", "").strip()
