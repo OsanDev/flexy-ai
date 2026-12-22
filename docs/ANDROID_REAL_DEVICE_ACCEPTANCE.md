@@ -5,11 +5,11 @@ This checklist is the final functional gate before calling the Android app relea
 ## Latest automated build under test
 
 - Branch: `test/android-ephemeral-backend-webview` (PR #43; draft and unmerged).
-- Verified commit: `b6fc8c8ed8e9f73eaa3f99c79ed6ac64b0871127`.
-- Android PR workflow: https://github.com/OsanDev/flexy-ai/actions/runs/50764217111 — APK build, emulator install/launch, and packaged WebView acceptance passed, including registration, media upload, timeline editing, project persistence after reload/reopen, real MP4 export/download/FFprobe, and debug artifact upload.
-- Push-triggered Android workflow: https://github.com/OsanDev/flexy-ai/actions/runs/50764207362 — passed.
-- Full CI workflow: https://github.com/OsanDev/flexy-ai/actions/runs/50764217172 — all five jobs passed: dependency audit, frontend typecheck/timeline tests/production build, Docker/reverse-proxy integration, Playwright browser workflow, and backend/real MP4 tests.
-- Debug APK artifact: `flexy-ai-android-debug`, artifact ID `17422785813` (expires 2027-01-04).
+- Verified commit: `d287f53d425a27bf7278cf60665b6e07fe5dddfe`.
+- Android PR workflow: https://github.com/OsanDev/flexy-ai/actions/runs/50968169024 — APK build, emulator install/launch, and packaged WebView acceptance passed, including registration, media upload, timeline editing, project persistence after reload/reopen, real MP4 export/download/FFprobe, and debug artifact upload.
+- Push-triggered Android workflow: https://github.com/OsanDev/flexy-ai/actions/runs/50968165668 — passed.
+- Full CI workflow: https://github.com/OsanDev/flexy-ai/actions/runs/50968169075 — all five jobs passed: dependency audit, frontend typecheck/timeline tests/production build, Docker/reverse-proxy integration, Playwright browser workflow, and backend/real MP4 tests. The backend audit currently has a temporary explicit exception for `CVE-2026-137940`; this is not a fully clean vulnerability audit. Remove the exception and upgrade Pillow once the fixed release is available on PyPI.
+- Debug APK artifact: `flexy-ai-android-debug`, artifact ID `17509903149` (expires 2027-01-05).
 - Package ID: `com.flexyai.editor`.
 - Build type: debug APK (not a signed Play Store release).
 - The CI APK is configured to use a disposable HTTPS backend created inside the workflow and shut down at job completion. It is evidence for automated emulator acceptance, not a reusable physical-device test build.
