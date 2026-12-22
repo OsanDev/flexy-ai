@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from app import main, storage
+from app import auth_api, main, storage
 from app.rendering import probe_video_encoders
 
 ORIGIN = "http://localhost:5173"
@@ -28,6 +28,8 @@ def test_authenticated_upload_edit_render_and_mp4_download(tmp_path, monkeypatch
     monkeypatch.setenv("FLEXY_CORS_ORIGINS", ORIGIN)
     storage.ensure_dirs()
     storage.init_db()
+    verification_tokens = []
+    monkeypatch.setattr(auth_api, "send_verification_email", lambda email, token: verification_tokens.append(token))
 
     source = tmp_path / "source.mp4"
     subprocess.run([
@@ -41,7 +43,12 @@ def test_authenticated_upload_edit_render_and_mp4_download(tmp_path, monkeypatch
             "/api/auth/register", headers={"origin": ORIGIN},
             json={"email": "live-export@example.test", "password": "correct-horse-battery-77"},
         )
-        assert registered.status_code == 201, registered.text
+        assert registered.status_code == 202, registered.text
+        assert verification_tokens
+        verified = client.post("/api/auth/verify", headers={"origin": ORIGIN}, json={"token": verification_tokens[0]})
+        assert verified.status_code == 200, verified.text
+        logged_in = client.post("/api/auth/login", headers={"origin": ORIGIN}, json={"email": "live-export@example.test", "password": "correct-horse-battery-77"})
+        assert logged_in.status_code == 200, logged_in.text
 
         project_id = "live-export-project"
         created = client.post("/api/projects", json={
