@@ -55,7 +55,7 @@ jobs:
 
       - name: Install web dependencies
         working-directory: frontend-reference/apps/web
-        run: npm ci --no-audit --no-fund
+        run: npm install --no-audit --no-fund
 
       - name: Build web assets for the isolated phone backend
         working-directory: frontend-reference/apps/web
