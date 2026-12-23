@@ -2,6 +2,7 @@ from fastapi.testclient import TestClient
 import pytest
 
 from app import main, storage
+from tests.auth_helpers import register_verified
 
 
 @pytest.fixture
@@ -13,9 +14,7 @@ def version_env(tmp_path, monkeypatch):
     monkeypatch.setenv("FLEXY_COOKIE_SECURE", "false")
     monkeypatch.setenv("FLEXY_CORS_ORIGINS", "http://localhost:5173")
     client = TestClient(main.app)
-    response = client.post("/api/auth/register", headers={"origin": "http://localhost:5173"},
-        json={"email": "version_env@example.test", "password": "correct-horse-battery-77"})
-    assert response.status_code == 201, response.text
+    register_verified(client, "version_env@example.test", "correct-horse-battery-77", monkeypatch)
     return client
 
 
@@ -87,9 +86,7 @@ def test_restore_creates_new_revision_without_rewinding_history(version_env):
     version_env.post("/api/projects", json={
         "name": "Second", "project": {"id": "p1", "title": "v2"}, "expected_revision": 1,
     })
-    restored = version_env.post(
-        "/api/projects/p1/versions/1/restore?expected_revision=2"
-    )
+    restored = version_env.post("/api/projects/p1/versions/1/restore?expected_revision=2")
     assert restored.status_code == 200
     assert restored.json()["revision"] == 3
     assert restored.json()["restored_from_revision"] == 1
@@ -106,9 +103,7 @@ def test_restore_rejects_stale_expected_revision(version_env):
     version_env.post("/api/projects", json={
         "name": "Second", "project": {"id": "p1", "title": "v2"}, "expected_revision": 1,
     })
-    response = version_env.post(
-        "/api/projects/p1/versions/1/restore?expected_revision=1"
-    )
+    response = version_env.post("/api/projects/p1/versions/1/restore?expected_revision=1")
     assert response.status_code == 409
     assert version_env.get("/api/projects/p1").json()["project"]["title"] == "v2"
 
@@ -128,7 +123,6 @@ def test_existing_cookie_session_can_be_restored_after_page_refresh(version_env)
 
 
 def test_session_restore_endpoint_rejects_missing_session():
-    from fastapi.testclient import TestClient
     client = TestClient(main.app)
     response = client.get("/api/auth/me")
     assert response.status_code == 401
