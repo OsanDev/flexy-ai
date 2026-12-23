@@ -169,7 +169,9 @@ export default function App() {
     let cancelled = false;
     setAuthChecking(true);
     setAuthUnavailable(false);
-    fetch(`${API_BASE}/api/auth/me`, { credentials: "include" })
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 12000);
+    fetch(`${API_BASE}/api/auth/me`, { credentials: "include", signal: controller.signal })
       .then(async (response) => {
         if (response.status === 401) return null;
         const payload = await readApiPayload(response);
@@ -189,11 +191,13 @@ export default function App() {
       .catch((cause) => {
         if (!cancelled) {
           setAuthUnavailable(true);
-          setError(cause instanceof Error ? cause.message : "Could not reach the session service.");
+          setError(cause instanceof Error && cause.name === "AbortError"
+            ? "The session service did not respond within 12 seconds. Check your connection and test API address, then retry."
+            : cause instanceof Error ? cause.message : "Could not reach the session service.");
         }
       })
-      .finally(() => { if (!cancelled) setAuthChecking(false); });
-    return () => { cancelled = true; };
+      .finally(() => { window.clearTimeout(timeoutId); if (!cancelled) setAuthChecking(false); });
+    return () => { cancelled = true; window.clearTimeout(timeoutId); controller.abort(); };
   }, [authRetry]);
 
   const signOut = async () => {
