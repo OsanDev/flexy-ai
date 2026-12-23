@@ -612,8 +612,11 @@ def read_media(media_id: str, user=Depends(current_user)):
     path = storage.safe_storage_path(storage.MEDIA_DIR, media["stored_name"])
     if not path.is_file():
         raise HTTPException(404, "Stored media file is missing.")
-    return FileResponse(path, media_type=media["mime_type"], filename=media["filename"],
-                        headers={"Cache-Control": "private, no-store"})
+    # Serve source media inline so HTML video/audio elements can decode previews.
+    # Omitting FileResponse.filename avoids its default Content-Disposition: attachment.
+    return FileResponse(path, media_type=media["mime_type"],
+                        headers={"Cache-Control": "private, no-store, no-transform",
+                                 "X-Content-Type-Options": "nosniff"})
 
 @app.post("/api/projects/{project_id}/media/{media_id}/scenes")
 def analyze_media_scenes(project_id: str, media_id: str, threshold: float = 0.35,

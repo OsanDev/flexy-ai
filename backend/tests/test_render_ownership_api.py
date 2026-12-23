@@ -1,17 +1,12 @@
 from fastapi.testclient import TestClient
 
 from app import storage
+from tests.auth_helpers import register_verified
 from app.main import app
 
 
-def _register(client, email):
-    response = client.post(
-        "/api/auth/register",
-        json={"email": email, "password": "a-long-secure-password"},
-        headers={"origin": "http://localhost:5173"},
-    )
-    assert response.status_code == 201
-    return response.json()["id"]
+def _register(client, email, monkeypatch):
+    return register_verified(client, email, "a-long-secure-password", monkeypatch)["id"]
 
 
 def _headers(client):
@@ -33,8 +28,8 @@ def test_render_jobs_and_downloads_are_owner_scoped(tmp_path, monkeypatch):
 
     owner = TestClient(app, base_url="http://testserver")
     other = TestClient(app, base_url="http://testserver")
-    owner_id = _register(owner, "render-owner@example.test")
-    _register(other, "render-other@example.test")
+    owner_id = _register(owner, "render-owner@example.test", monkeypatch)
+    _register(other, "render-other@example.test", monkeypatch)
 
     project_id = "render-private-project"
     created = owner.post(

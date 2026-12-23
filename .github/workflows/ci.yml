@@ -9,6 +9,7 @@ on:
     branches:
       - main
       - "build/**"
+      - "integration/**"
   workflow_dispatch:
 
 permissions:
@@ -106,6 +107,9 @@ jobs:
         run: |
           set -euo pipefail
           trap 'docker compose down -v' EXIT
+          export FLEXY_TEST_MODE=1
+          export FLEXY_TEST_EMAIL_OUTBOX=/tmp/flexy-compose-email-outbox.jsonl
+          rm -f "$FLEXY_TEST_EMAIL_OUTBOX"
           docker compose up -d
 
           for attempt in $(seq 1 60); do
@@ -122,7 +126,21 @@ jobs:
             -H 'Content-Type: application/json' \
             --data '{"email":"proxy-smoke@example.test","password":"Flexy-Proxy-Smoke-2026!"}' \
             http://127.0.0.1:8080/api/auth/register)"
-          test "$register_status" = "201"
+          test "$register_status" = "202"
+          verification_token="$(docker compose exec -T backend python -c 'import json; rows=[json.loads(line) for line in open("/tmp/flexy-compose-email-outbox.jsonl", encoding="utf-8")]; print(next(row["token"] for row in rows if row["recipient"]=="proxy-smoke@example.test"))')"
+          verify_status="$(curl --silent --show-error --max-redirs 0 -o /tmp/flexy-verify.json -w '%{http_code}' \
+            -H 'Origin: http://127.0.0.1:8080' \
+            -H 'Content-Type: application/json' \
+            --data "$(python -c 'import json,sys; print(json.dumps({"token":sys.argv[1]}))' "$verification_token")" \
+            http://127.0.0.1:8080/api/auth/verify)"
+          test "$verify_status" = "200"
+          login_status="$(curl --silent --show-error --max-redirs 0 -o /tmp/flexy-login.json -w '%{http_code}' \
+            -c /tmp/flexy-cookies.txt \
+            -H 'Origin: http://127.0.0.1:8080' \
+            -H 'Content-Type: application/json' \
+            --data '{"email":"proxy-smoke@example.test","password":"Flexy-Proxy-Smoke-2026!"}' \
+            http://127.0.0.1:8080/api/auth/login)"
+          test "$login_status" = "200"
 
           csrf_token="$(awk '$6 == "flexy_csrf" { print $7 }' /tmp/flexy-cookies.txt | tail -n 1)"
           test -n "$csrf_token"
@@ -203,6 +221,8 @@ jobs:
           FLEXY_DATA_DIR: /tmp/flexy-live-e2e-data
           FLEXY_CORS_ORIGINS: http://127.0.0.1:4173
           FLEXY_COOKIE_SECURE: "false"
+          FLEXY_TEST_MODE: "1"
+          FLEXY_TEST_EMAIL_OUTBOX: /tmp/flexy-live-email-outbox.jsonl
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
@@ -219,6 +239,8 @@ jobs:
       - name: Run mocked and live browser workflows
         env:
           VITE_API_BASE_URL: http://127.0.0.1:8000
+          FLEXY_TEST_MODE: "1"
+          FLEXY_TEST_EMAIL_OUTBOX: /tmp/flexy-live-email-outbox.jsonl
         run: npm run test:e2e
 
       - name: Print live backend diagnostics

@@ -66,7 +66,7 @@ def resolve_session(db: sqlite3.Connection, token: str | None) -> User | None:
         return None
     now = int(time.time())
     row = db.execute("""SELECT u.id,u.email FROM sessions s JOIN users u ON u.id=s.user_id
-        WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.is_active=1""",
+        WHERE s.token_hash=? AND s.revoked_at IS NULL AND s.expires_at>? AND u.is_active=1\n        AND u.email_verified_at IS NOT NULL""",
         (_digest(token), now)).fetchone()
     if row is None:
         return None

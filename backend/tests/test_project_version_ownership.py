@@ -1,8 +1,11 @@
 import pytest
 from fastapi.testclient import TestClient
+
 from app import main, storage
+from tests.auth_helpers import register_verified
 
 ORIGIN = "http://localhost:5173"
+
 
 @pytest.fixture
 def clients(tmp_path, monkeypatch):
@@ -12,13 +15,13 @@ def clients(tmp_path, monkeypatch):
     monkeypatch.setenv("FLEXY_COOKIE_SECURE", "false")
     monkeypatch.setenv("FLEXY_CORS_ORIGINS", ORIGIN)
     storage.init_db()
-    return TestClient(main.app), TestClient(main.app)
+    return TestClient(main.app), TestClient(main.app), monkeypatch
 
-def register(client, email):
-    response = client.post("/api/auth/register", headers={"origin": ORIGIN},
-                           json={"email": email, "password": "correct-horse-battery-77"})
-    assert response.status_code == 201, response.text
-    return response.json()["id"]
+
+def register(client, email, monkeypatch):
+    result = register_verified(client, email, "correct-horse-battery-77", monkeypatch)
+    return result["id"]
+
 
 def save(client, project_id, name, payload, expected):
     response = client.post("/api/projects", json={"name": name,
@@ -26,10 +29,11 @@ def save(client, project_id, name, payload, expected):
     assert response.status_code == 200, response.text
     return response.json()
 
+
 def test_version_history_is_private_between_accounts(clients):
-    owner, stranger = clients
-    register(owner, "version-owner@example.test")
-    register(stranger, "version-stranger@example.test")
+    owner, stranger, monkeypatch = clients
+    register(owner, "version-owner@example.test", monkeypatch)
+    register(stranger, "version-stranger@example.test", monkeypatch)
     save(owner, "private-project", "Private", "first", 0)
     save(owner, "private-project", "Private", "second", 1)
     assert [v["revision"] for v in owner.get("/api/projects/private-project/versions").json()["versions"]] == [2, 1]
@@ -37,14 +41,16 @@ def test_version_history_is_private_between_accounts(clients):
     assert stranger.get("/api/projects/private-project/versions/1").status_code == 404
     assert stranger.post("/api/projects/private-project/versions/1/restore?expected_revision=2").status_code == 404
 
+
 def test_version_history_requires_login(clients):
-    _, stranger = clients
+    _, stranger, _ = clients
     assert stranger.get("/api/projects/no-project/versions").status_code == 401
     assert stranger.get("/api/projects/no-project/versions/1").status_code == 401
 
+
 def test_restore_creates_new_revision_and_keeps_history(clients):
-    owner, _ = clients
-    register(owner, "restore-owner@example.test")
+    owner, _, monkeypatch = clients
+    register(owner, "restore-owner@example.test", monkeypatch)
     save(owner, "restore-project", "Draft", "original", 0)
     save(owner, "restore-project", "Draft", "updated", 1)
     response = owner.post("/api/projects/restore-project/versions/1/restore?expected_revision=2")
@@ -55,9 +61,10 @@ def test_restore_creates_new_revision_and_keeps_history(clients):
     versions = owner.get("/api/projects/restore-project/versions").json()["versions"]
     assert [item["revision"] for item in versions] == [3, 2, 1]
 
+
 def test_restore_rejects_stale_expected_revision(clients):
-    owner, _ = clients
-    register(owner, "stale-restore@example.test")
+    owner, _, monkeypatch = clients
+    register(owner, "stale-restore@example.test", monkeypatch)
     save(owner, "stale-project", "Draft", "one", 0)
     save(owner, "stale-project", "Draft", "two", 1)
     response = owner.post("/api/projects/stale-project/versions/1/restore?expected_revision=1")

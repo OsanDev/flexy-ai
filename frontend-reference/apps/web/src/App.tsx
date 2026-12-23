@@ -42,26 +42,50 @@ function writeLocalRecoverySnapshot(accountId: string, projectId: string, docume
 
 function readableApiError(value: unknown, fallback: string): string {
   if (typeof value === "string") return value.trim() || fallback;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
   if (Array.isArray(value)) {
-    const messages = value
-      .map((entry) => {
-        if (!entry || typeof entry !== "object") return "";
-        const item = entry as Record<string, unknown>;
-        return readableApiError(item.message ?? item.msg ?? item.detail, "");
-      })
-      .filter(Boolean);
-    return messages.join(" ") || fallback;
+    const messages = value.map((entry) => {
+      if (typeof entry === "string") return entry.trim();
+      if (!entry || typeof entry !== "object") return "";
+      const item = entry as Record<string, unknown>;
+      const message = readableApiError(item.message ?? item.msg ?? item.detail ?? item.error, "");
+      if (!message) return "";
+      const location = Array.isArray(item.loc)
+        ? item.loc.filter((part) => typeof part === "string" || typeof part === "number").slice(-1)[0]
+        : undefined;
+      return location ? `${String(location)}: ${message}` : message;
+    }).filter(Boolean);
+    return messages.join(" · ") || fallback;
   }
   if (value && typeof value === "object") {
     const record = value as Record<string, unknown>;
-    for (const key of ["message", "detail", "msg", "error"]) {
+    for (const key of ["message", "detail", "msg", "error", "title"]) {
       if (record[key] !== undefined && record[key] !== value) {
         const message = readableApiError(record[key], "");
         if (message) return message;
       }
     }
+    try {
+      const serialized = JSON.stringify(record);
+      if (serialized && serialized !== "{}") return serialized;
+    } catch { /* Use the safe fallback for non-serializable error objects. */ }
   }
   return fallback;
+}
+
+async function readApiPayload(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text) return {};
+  try { return JSON.parse(text) as unknown; }
+  catch { return text; }
+}
+
+function apiErrorFromPayload(payload: unknown, fallback: string): string {
+  if (payload && typeof payload === "object") {
+    const record = payload as Record<string, unknown>;
+    return readableApiError(record.detail ?? record.message ?? record.error ?? record.msg, fallback);
+  }
+  return readableApiError(payload, fallback);
 }
 
 async function authRequest(path: string, email: string, password: string) {
@@ -71,12 +95,9 @@ async function authRequest(path: string, email: string, password: string) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
   });
-  const payload: unknown = await response.json().catch(() => ({}));
+  const payload = await readApiPayload(response);
   if (!response.ok) {
-    const detail = payload && typeof payload === "object"
-      ? (payload as Record<string, unknown>).detail
-      : undefined;
-    throw new Error(readableApiError(detail, `Authentication failed (${response.status}).`));
+    throw new Error(apiErrorFromPayload(payload, `Authentication failed (${response.status}).`));
   }
   return payload as { id: string; email: string };
 }
@@ -88,6 +109,8 @@ export default function App() {
   const [authChecking, setAuthChecking] = useState(true);
   const [authUnavailable, setAuthUnavailable] = useState(false);
   const [authRetry, setAuthRetry] = useState(0);
+  const [verificationPending, setVerificationPending] = useState(false);
+  const [verificationMessage, setVerificationMessage] = useState("");
   const [account, setAccount] = useState("");
   const [accountId, setAccountId] = useState("");
   const [projectId, setProjectId] = useState("");
@@ -118,21 +141,42 @@ export default function App() {
   const [graphMode, setGraphMode] = useState<"timeline" | "json">("timeline");
   const [error, setError] = useState("");
 
+  // Consume an email-verification link once, then immediately remove its token
+  // from the visible URL and browser history before making the API request.
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const token = url.searchParams.get("verify");
+    if (!token) return;
+    url.searchParams.delete("verify");
+    window.history.replaceState({}, document.title, url.pathname + url.hash);
+    let cancelled = false;
+    void fetch(API_BASE + "/api/auth/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    }).then(async (response) => {
+      const payload = await readApiPayload(response);
+      if (!response.ok) throw new Error(apiErrorFromPayload(payload, "This verification link is invalid or expired."));
+      if (!cancelled) { setVerificationPending(false); setVerificationMessage("Email verified. You can now sign in."); }
+    }).catch((cause) => {
+      if (!cancelled) setVerificationMessage(cause instanceof Error ? cause.message : "Email verification failed.");
+    });
+    return () => { cancelled = true; };
+  }, []);
   // Restore an existing HttpOnly-cookie session after a page refresh.
   // The session token never needs to be read by JavaScript; /me validates it server-side.
   useEffect(() => {
     let cancelled = false;
     setAuthChecking(true);
     setAuthUnavailable(false);
-    fetch(`${API_BASE}/api/auth/me`, { credentials: "include" })
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 12000);
+    fetch(`${API_BASE}/api/auth/me`, { credentials: "include", signal: controller.signal })
       .then(async (response) => {
         if (response.status === 401) return null;
-        const payload: unknown = await response.json().catch(() => ({}));
+        const payload = await readApiPayload(response);
         if (!response.ok) {
-          const detail = payload && typeof payload === "object"
-            ? (payload as Record<string, unknown>).detail
-            : undefined;
-          throw new Error(readableApiError(detail, `Session check failed (${response.status}).`));
+          throw new Error(apiErrorFromPayload(payload, `Session check failed (${response.status}).`));
         }
         return payload as { id: string; email: string };
       })
@@ -147,11 +191,13 @@ export default function App() {
       .catch((cause) => {
         if (!cancelled) {
           setAuthUnavailable(true);
-          setError(cause instanceof Error ? cause.message : "Could not reach the session service.");
+          setError(cause instanceof Error && cause.name === "AbortError"
+            ? "The session service did not respond within 12 seconds. Check your connection and test API address, then retry."
+            : cause instanceof Error ? cause.message : "Could not reach the session service.");
         }
       })
-      .finally(() => { if (!cancelled) setAuthChecking(false); });
-    return () => { cancelled = true; };
+      .finally(() => { window.clearTimeout(timeoutId); if (!cancelled) setAuthChecking(false); });
+    return () => { cancelled = true; window.clearTimeout(timeoutId); controller.abort(); };
   }, [authRetry]);
 
   const signOut = async () => {
@@ -178,16 +224,27 @@ export default function App() {
   };
 
   const signIn = async (event: FormEvent, mode: "login" | "register") => {
-    event.preventDefault();
+    event.preventDefault(); setError(""); setVerificationMessage("");
+    try {
+      if (mode === "register") {
+        const response = await fetch(API_BASE + "/api/auth/register", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
+        const payload = await readApiPayload(response);
+        if (!response.ok) throw new Error(apiErrorFromPayload(payload, `Account creation failed (${response.status}).`));
+        setVerificationPending(true); setVerificationMessage("Account created. Check your inbox for a verification link before signing in."); return;
+      }
+      const result = await authRequest("login", email, password);
+      setAccount(result.email); setAccountId(result.id); setSignedIn(true); setVerificationPending(false);
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not authenticate."); }
+  };
+
+  const resendVerification = async () => {
     setError("");
     try {
-      const result = await authRequest(mode, email, password);
-      setAccount(result.email);
-      setAccountId(result.id);
-      setSignedIn(true);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not authenticate.");
-    }
+      const response = await fetch(API_BASE + "/api/auth/resend-verification", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
+      const payload = await readApiPayload(response);
+      if (!response.ok) throw new Error(apiErrorFromPayload(payload, `Could not request another verification email (${response.status}).`));
+      setVerificationMessage("If an unverified account exists for that address, a new verification email will be sent.");
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not resend verification email."); }
   };
 
   useEffect(() => {
@@ -363,9 +420,9 @@ export default function App() {
       </nav>
 
       <section className="hero">
-        <p className="eyebrow">VIDEO WORKFLOW TEST ENVIRONMENT</p>
+        <p className="eyebrow">YOUR CREATIVE WORKSPACE</p>
         <h1>From timeline<br/><span>to final cut.</span></h1>
-        <p className="hero-copy">A browser integration lab for importing media, editing a timeline, previewing playback and testing protected exports.</p>
+        <p className="hero-copy">Import your media, shape every cut on the timeline, preview your edit and export your finished video.</p>
       </section>
 
       {authChecking ? (
@@ -374,6 +431,8 @@ export default function App() {
         <section className="panel auth-panel" aria-labelledby="session-unavailable-title">
           <p className="eyebrow">SECURE SESSION</p><h2 id="session-unavailable-title">Can’t reach your workspace</h2>
           <p className="hint">FLEXY could not contact the session service. Your sign-in has not been treated as expired. Check your connection and API address, then retry.</p>
+          {verificationMessage && <p className="hint" role="status">{verificationMessage}</p>}
+          {verificationPending && <button className="secondary" type="button" onClick={() => void resendVerification()}>Resend verification email</button>}
           {error && <p className="error" role="alert">{error}</p>}
           <button className="primary" type="button" onClick={() => { setError(""); setAuthRetry((value) => value + 1); }}>Retry connection</button>
         </section>
@@ -448,7 +507,7 @@ export default function App() {
           )}
         </section>
       )}
-      <footer>FLEXY AI · DEVELOPMENT HARNESS · NOT A PRODUCTION EDITOR</footer>
+      <footer>FLEXY AI · YOUR VIDEO EDITING WORKSPACE</footer>
     </main>
   );
 }
