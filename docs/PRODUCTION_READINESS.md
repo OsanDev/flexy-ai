@@ -1,22 +1,23 @@
 # JODIVK Production Readiness
 
-**Status: Not approved for public production release.** The email-verification change has passed the current automated backend, frontend, browser, Docker, and Android-emulator workflows. This is not full product acceptance.
+**Status: Not approved for public production release.** The current PR head has passed automated backend, frontend, browser, Docker, and Android-emulator workflows. This is not full product acceptance.
 
 ## Latest automated baseline
 
 - PR: [#47 — Complete secure account email verification flow](https://github.com/OsanDev/flexy-ai/pull/47)
 - Branch: `feature/complete-email-verification`
-- Verified source commit: `6a1572bc3bb480fdb7bc4d5295a6169411c593b3`
-- Full verification run: [51094094414](https://github.com/OsanDev/flexy-ai/actions/runs/51094094414) — backend tests and MP4 smoke tests, frontend typecheck/timeline tests/production build, Playwright browser workflow, and Docker Compose/reverse-proxy integration all passed.
-- Android emulator run: [51094094552](https://github.com/OsanDev/flexy-ai/actions/runs/51094094552) — debug build, installation, launch, and sign-in screen rendering passed.
+- Current PR head: `9ff587cfa5b569065b2f97074e0d0add791c7561`
+- Full verification run: [51223893001](https://github.com/OsanDev/flexy-ai/actions/runs/51223893001) — backend tests and MP4 smoke tests, frontend typecheck/timeline tests/production build, Playwright browser workflow, and Docker Compose/reverse-proxy integration all passed.
+- Android emulator run: [51223892955](https://github.com/OsanDev/flexy-ai/actions/runs/51223892955) — debug build, installation, and launch passed.
+- Android push-triggered run: [51223886335](https://github.com/OsanDev/flexy-ai/actions/runs/51223886335) — passed.
 
-These results establish automated coverage on the exact commit above. They do not establish physical-device acceptance, live Resend delivery, release signing, production deployment readiness, or real third-party AI-provider operation. If this document is changed, rerun the workflows against the new head commit before treating the updated commit as verified.
+These results establish automated coverage on the current PR head. They do not establish physical-device acceptance, live Resend delivery, release signing, production deployment readiness, or real third-party AI-provider operation.
 
 ## Release gates
 
 | Gate | Status | Required evidence |
 |---|---|---|
-| Automated backend, frontend, browser, Docker and emulator checks | Passed on commit above | Keep the exact commit and workflow run links with the release record. |
+| Automated backend, frontend, browser, Docker and emulator checks | Passed on current PR head `9ff587cfa5b569065b2f97074e0d0add791c7561` | Runs `51223893001` and `51223892955`; retain these links with the release record. |
 | Physical Android acceptance | Open | Install on a real supported phone; verify registration, email verification, sign-in, import, timeline edits, save/reopen, MP4 export/playback, and sign-out. |
 | Live email verification delivery | Open | Verify the sender domain in Resend, configure secrets, deliver a controlled message, and verify the link on a real mailbox/device. CI's test outbox is not live delivery evidence. |
 | Release signing | Open | Configure protected signing credentials outside the repository; produce and verify a signed release APK/AAB. Never commit keystores or passwords. |
