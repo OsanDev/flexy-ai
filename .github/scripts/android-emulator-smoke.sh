@@ -56,8 +56,7 @@ for attempt in 1 2 3; do
     sleep 10
     package_ready=false
     for recovery_attempt in $(seq 1 30); do
-      if adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' | grep -qx "1" \\
-        && adb shell cmd package list packages >/dev/null 2>&1; then
+      if adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' | grep -qx "1" && adb shell cmd package list packages >/dev/null 2>&1; then
         package_ready=true
         break
       fi
