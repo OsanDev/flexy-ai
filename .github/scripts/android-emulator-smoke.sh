@@ -41,7 +41,37 @@ if [[ "$package_ready" != "true" ]]; then
 fi
 
 echo "Installing FLEXY AI APK..."
-adb install -r "$APK"
+install_succeeded=false
+for attempt in 1 2 3; do
+  if adb install -r "$APK"; then
+    install_succeeded=true
+    break
+  fi
+  echo "APK install attempt $attempt failed; checking emulator and package manager before retry"
+  if [[ "$attempt" -lt 3 ]]; then
+    # A transient emulator-side Binder/package-service disconnect can break one
+    # adb install stream even after boot_completed. Reconnect adb and wait for
+    # the package manager to answer before sending the APK again.
+    adb reconnect || true
+    sleep 10
+    package_ready=false
+    for recovery_attempt in $(seq 1 30); do
+      if adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' | grep -qx "1" && adb shell cmd package list packages >/dev/null 2>&1; then
+        package_ready=true
+        break
+      fi
+      sleep 2
+    done
+    if [[ "$package_ready" != "true" ]]; then
+      echo "Package manager did not recover after install attempt $attempt"
+    fi
+  fi
+done
+if [[ "$install_succeeded" != "true" ]]; then
+  echo "FLEXY AI APK installation failed after 3 attempts"
+  adb logcat -d -t 2000 || true
+  exit 1
+fi
 
 echo "Resolving installed app activity..."
 adb shell cmd package resolve-activity --brief "$PACKAGE" || true
