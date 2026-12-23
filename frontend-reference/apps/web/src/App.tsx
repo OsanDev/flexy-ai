@@ -42,26 +42,50 @@ function writeLocalRecoverySnapshot(accountId: string, projectId: string, docume
 
 function readableApiError(value: unknown, fallback: string): string {
   if (typeof value === "string") return value.trim() || fallback;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
   if (Array.isArray(value)) {
-    const messages = value
-      .map((entry) => {
-        if (!entry || typeof entry !== "object") return "";
-        const item = entry as Record<string, unknown>;
-        return readableApiError(item.message ?? item.msg ?? item.detail, "");
-      })
-      .filter(Boolean);
-    return messages.join(" ") || fallback;
+    const messages = value.map((entry) => {
+      if (typeof entry === "string") return entry.trim();
+      if (!entry || typeof entry !== "object") return "";
+      const item = entry as Record<string, unknown>;
+      const message = readableApiError(item.message ?? item.msg ?? item.detail ?? item.error, "");
+      if (!message) return "";
+      const location = Array.isArray(item.loc)
+        ? item.loc.filter((part) => typeof part === "string" || typeof part === "number").slice(-1)[0]
+        : undefined;
+      return location ? `${String(location)}: ${message}` : message;
+    }).filter(Boolean);
+    return messages.join(" · ") || fallback;
   }
   if (value && typeof value === "object") {
     const record = value as Record<string, unknown>;
-    for (const key of ["message", "detail", "msg", "error"]) {
+    for (const key of ["message", "detail", "msg", "error", "title"]) {
       if (record[key] !== undefined && record[key] !== value) {
         const message = readableApiError(record[key], "");
         if (message) return message;
       }
     }
+    try {
+      const serialized = JSON.stringify(record);
+      if (serialized && serialized !== "{}") return serialized;
+    } catch { /* Use the safe fallback for non-serializable error objects. */ }
   }
   return fallback;
+}
+
+async function readApiPayload(response: Response): Promise<unknown> {
+  const text = await response.text();
+  if (!text) return {};
+  try { return JSON.parse(text) as unknown; }
+  catch { return text; }
+}
+
+function apiErrorFromPayload(payload: unknown, fallback: string): string {
+  if (payload && typeof payload === "object") {
+    const record = payload as Record<string, unknown>;
+    return readableApiError(record.detail ?? record.message ?? record.error ?? record.msg, fallback);
+  }
+  return readableApiError(payload, fallback);
 }
 
 async function authRequest(path: string, email: string, password: string) {
@@ -71,12 +95,9 @@ async function authRequest(path: string, email: string, password: string) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ email, password }),
   });
-  const payload: unknown = await response.json().catch(() => ({}));
+  const payload = await readApiPayload(response);
   if (!response.ok) {
-    const detail = payload && typeof payload === "object"
-      ? (payload as Record<string, unknown>).detail
-      : undefined;
-    throw new Error(readableApiError(detail, `Authentication failed (${response.status}).`));
+    throw new Error(apiErrorFromPayload(payload, `Authentication failed (${response.status}).`));
   }
   return payload as { id: string; email: string };
 }
@@ -134,8 +155,8 @@ export default function App() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ token }),
     }).then(async (response) => {
-      const payload: unknown = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(readableApiError((payload as Record<string, unknown>)?.detail, "This verification link is invalid or expired."));
+      const payload = await readApiPayload(response);
+      if (!response.ok) throw new Error(apiErrorFromPayload(payload, "This verification link is invalid or expired."));
       if (!cancelled) { setVerificationPending(false); setVerificationMessage("Email verified. You can now sign in."); }
     }).catch((cause) => {
       if (!cancelled) setVerificationMessage(cause instanceof Error ? cause.message : "Email verification failed.");
@@ -151,12 +172,9 @@ export default function App() {
     fetch(`${API_BASE}/api/auth/me`, { credentials: "include" })
       .then(async (response) => {
         if (response.status === 401) return null;
-        const payload: unknown = await response.json().catch(() => ({}));
+        const payload = await readApiPayload(response);
         if (!response.ok) {
-          const detail = payload && typeof payload === "object"
-            ? (payload as Record<string, unknown>).detail
-            : undefined;
-          throw new Error(readableApiError(detail, `Session check failed (${response.status}).`));
+          throw new Error(apiErrorFromPayload(payload, `Session check failed (${response.status}).`));
         }
         return payload as { id: string; email: string };
       })
@@ -206,8 +224,8 @@ export default function App() {
     try {
       if (mode === "register") {
         const response = await fetch(API_BASE + "/api/auth/register", { method: "POST", credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
-        const payload: unknown = await response.json().catch(() => ({}));
-        if (!response.ok) { const detail = payload && typeof payload === "object" ? (payload as Record<string, unknown>).detail : undefined; throw new Error(readableApiError(detail, "Account creation failed (" + response.status + ").")); }
+        const payload = await readApiPayload(response);
+        if (!response.ok) throw new Error(apiErrorFromPayload(payload, `Account creation failed (${response.status}).`));
         setVerificationPending(true); setVerificationMessage("Account created. Check your inbox for a verification link before signing in."); return;
       }
       const result = await authRequest("login", email, password);
@@ -219,8 +237,8 @@ export default function App() {
     setError("");
     try {
       const response = await fetch(API_BASE + "/api/auth/resend-verification", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
-      const payload: unknown = await response.json().catch(() => ({}));
-      if (!response.ok) { const detail = payload && typeof payload === "object" ? (payload as Record<string, unknown>).detail : undefined; throw new Error(readableApiError(detail, "Could not request another verification email (" + response.status + ").")); }
+      const payload = await readApiPayload(response);
+      if (!response.ok) throw new Error(apiErrorFromPayload(payload, `Could not request another verification email (${response.status}).`));
       setVerificationMessage("If an unverified account exists for that address, a new verification email will be sent.");
     } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not resend verification email."); }
   };
