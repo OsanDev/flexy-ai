@@ -61,7 +61,11 @@ def main() -> None:
             tar.add(payload, arcname="data")
 
         archive_hash = digest(archive)
-        assert archive_hash == digest(archive), "Archive checksum mismatch"
+        checksum_file = root / "backup.tar.gz.sha256"
+        checksum_file.write_text(f"{archive_hash}  {archive.name}\\n", encoding="utf-8")
+        expected_hash, expected_name = checksum_file.read_text(encoding="utf-8").split()
+        assert expected_name == archive.name
+        assert expected_hash == digest(archive), "Archive checksum mismatch"
 
         restored_root = root / "restored"
         restored_root.mkdir()
@@ -71,8 +75,9 @@ def main() -> None:
                 member_path = Path(member.name)
                 assert not member_path.is_absolute()
                 assert ".." not in member_path.parts
+                assert member.isfile() or member.isdir(), "Unexpected special archive member"
                 assert not member.issym() and not member.islnk()
-            tar.extractall(restored_root)
+            tar.extractall(restored_root, filter="data")
 
         restored = restored_root / "data"
         restored_db = restored / "flexy.sqlite3"
