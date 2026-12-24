@@ -142,11 +142,6 @@ jobs:
           "$APKSIGNER" verify --verbose --print-certs "$APK"
           jarsigner -verify "$AAB" >/dev/null
           echo "Signed APK and AAB signature verification passed."
-| sort -V | tail -n 1)"
-          test -x "$APKSIGNER"
-          "$APKSIGNER" verify --verbose --print-certs "$APK"
-          jarsigner -verify "$AAB" >/dev/null
-          echo "Signed APK and AAB signature verification passed."
 
       - name: Upload signed release artifacts
         uses: actions/upload-artifact@v4
