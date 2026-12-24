@@ -132,24 +132,17 @@ jobs:
               }
           }
           GRADLE
-          echo "ANDROID_KEYSTORE_PATH=$ANDROID_KEYSTORE_PATH" >> "$GITHUB_ENV"
-          echo "ANDROID_KEYSTORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-          echo "ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS" >> "$GITHUB_ENV"
-          echo "ANDROID_KEY_PASSWORD=$ANDROID_KEY_PASSWORD" >> "$GITHUB_ENV"
-
-      - name: Build signed release APK and AAB
-        working-directory: frontend-reference/apps/web/android
-        run: ./gradlew --no-daemon --stacktrace assembleRelease bundleRelease
-
-      - name: Verify release signatures
-        working-directory: frontend-reference/apps/web/android
-        run: |
-          set -euo pipefail
+          ./gradlew --no-daemon --stacktrace assembleRelease bundleRelease
           APK="app/build/outputs/apk/release/app-release.apk"
           AAB="app/build/outputs/bundle/release/app-release.aab"
           test -s "$APK"
           test -s "$AAB"
           APKSIGNER="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner -type f | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          jarsigner -verify "$AAB" >/dev/null
+          echo "Signed APK and AAB signature verification passed."
+| sort -V | tail -n 1)"
           test -x "$APKSIGNER"
           "$APKSIGNER" verify --verbose --print-certs "$APK"
           jarsigner -verify "$AAB" >/dev/null
