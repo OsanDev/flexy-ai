@@ -1,0 +1,31 @@
+name: Backup and restore verification
+
+on:
+  pull_request:
+    paths:
+      - "scripts/backup_restore_smoke.py"
+      - ".github/workflows/backup-restore-verification.yml"
+      - "backend/app/storage.py"
+  push:
+    branches: [main]
+    paths:
+      - "scripts/backup_restore_smoke.py"
+      - ".github/workflows/backup-restore-verification.yml"
+      - "backend/app/storage.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backup-restore-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  disposable-backup-restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify backup and restore using disposable synthetic data
+        run: python3 scripts/backup_restore_smoke.py
