@@ -62,7 +62,7 @@ def main() -> None:
 
         archive_hash = digest(archive)
         checksum_file = root / "backup.tar.gz.sha256"
-        checksum_file.write_text(f"{archive_hash}  {archive.name}\\n", encoding="utf-8")
+        checksum_file.write_text(f"{archive_hash}  {archive.name}\n", encoding="utf-8")
         expected_hash, expected_name = checksum_file.read_text(encoding="utf-8").split()
         assert expected_name == archive.name
         assert expected_hash == digest(archive), "Archive checksum mismatch"
