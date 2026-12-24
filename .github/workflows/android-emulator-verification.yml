@@ -281,3 +281,45 @@ jobs:
             frontend-reference/apps/web/android-project-debug.zip
           if-no-files-found: error
           retention-days: 14
+
+      # Signed release builds are deliberately opt-in. Configure the four
+      # ANDROID_* repository secrets, then run this workflow manually.
+      - name: Build signed Android App Bundle
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        working-directory: frontend-reference/apps/web/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::notice::Signed release build skipped: configure all four ANDROID_* repository secrets."
+              exit 0
+            fi
+          done
+          keystore="$RUNNER_TEMP/jodivk-release.keystore"
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          test -s "$keystore"
+          ./gradlew --no-daemon --stacktrace \
+            -Pandroid.injected.signing.store.file="$keystore" \
+            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD" \
+            bundleRelease
+          bundle="app/build/outputs/bundle/release/app-release.aab"
+          test -s "$bundle"
+          jarsigner -verify -verbose -certs "$bundle" >/dev/null
+          echo "Signed Android App Bundle verified."
+
+      - name: Upload signed Android App Bundle
+        if: ${{ github.event_name == 'workflow_dispatch' && success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: jodivk-android-release-aab
+          path: frontend-reference/apps/web/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: ignore
+          retention-days: 7
