@@ -1,0 +1,154 @@
+name: JODIVK signed Android release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  signed-release:
+    name: Build and verify signed APK and AAB
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Require protected signing secrets
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Required GitHub Actions secret ${name} is not configured."
+              exit 1
+            fi
+          done
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Install Android platform and build tools
+        run: sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Install web dependencies and build production assets
+        working-directory: frontend-reference/apps/web
+        env:
+          VITE_API_BASE_URL: ${{ vars.FLEXY_PRODUCTION_API_BASE_URL }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${VITE_API_BASE_URL}" ]]; then
+            echo "::error::Set FLEXY_PRODUCTION_API_BASE_URL to the intended HTTPS API origin before building."
+            exit 1
+          fi
+          node --input-type=module <<'NODE'
+          const value = process.env.VITE_API_BASE_URL;
+          const url = new URL(value);
+          if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash) {
+            throw new Error("FLEXY_PRODUCTION_API_BASE_URL must be an HTTPS URL without credentials, query, or fragment.");
+          }
+          NODE
+          npm install --no-audit --no-fund
+          npm run build
+
+      - name: Generate Capacitor Android project
+        working-directory: frontend-reference/apps/web
+        run: |
+          set -euo pipefail
+          npm install --no-save --no-audit --no-fund @capacitor/core@^8 @capacitor/cli@^8 @capacitor/android@^8
+          node --input-type=module <<'NODE'
+          import { writeFileSync } from "node:fs";
+          writeFileSync("capacitor.config.json", JSON.stringify({
+            appId: "com.flexyai.editor",
+            appName: "JODIVK",
+            webDir: "dist",
+            server: { androidScheme: "https" }
+          }, null, 2) + "\n");
+          NODE
+          npx cap add android
+          npx cap sync android
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          tree = ET.parse(manifest)
+          application = tree.getroot().find("application")
+          if application is None:
+              raise SystemExit("Android manifest has no application element")
+          application.set("{http://schemas.android.com/apk/res/android}allowBackup", "false")
+          tree.write(manifest, encoding="utf-8", xml_declaration=True)
+          PY
+
+      - name: Configure protected release signing
+        working-directory: frontend-reference/apps/web/android
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/jodivk-signing"
+          chmod 700 "$RUNNER_TEMP/jodivk-signing"
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/jodivk-signing/release.keystore"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$ANDROID_KEYSTORE_PATH"
+          chmod 600 "$ANDROID_KEYSTORE_PATH"
+          keytool -list -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          cat >> app/build.gradle <<'GRADLE'
+
+          // Release credentials are injected only by the protected CI environment.
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                  }
+              }
+          }
+          GRADLE
+          ./gradlew --no-daemon --stacktrace assembleRelease bundleRelease
+          APK="app/build/outputs/apk/release/app-release.apk"
+          AAB="app/build/outputs/bundle/release/app-release.aab"
+          test -s "$APK"
+          test -s "$AAB"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner -type f | sort -V | tail -n 1)"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs "$APK"
+          jarsigner -verify "$AAB" >/dev/null
+          echo "Signed APK and AAB signature verification passed."
+
+      - name: Upload signed release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: jodivk-signed-android-release
+          path: |
+            frontend-reference/apps/web/android/app/build/outputs/apk/release/app-release.apk
+            frontend-reference/apps/web/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
+          retention-days: 7
