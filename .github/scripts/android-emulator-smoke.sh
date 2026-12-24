@@ -44,16 +44,34 @@ echo "Installing FLEXY AI APK..."
 adb install -r "$APK"
 
 echo "Resolving installed app activity..."
-adb shell cmd package resolve-activity --brief "$PACKAGE" || true
+adb shell cmd package resolve-activity --brief "$PACKAGE"
+
+echo "Waiting for Android ActivityManager..."
+activity_ready=false
+for attempt in $(seq 1 90); do
+  activity_state="$(adb shell service check activity 2>/dev/null | tr -d '\r' || true)"
+  activity_dump="$(adb shell dumpsys activity activities 2>/dev/null || true)"
+  if grep -qi "found" <<<"$activity_state" && grep -q "ACTIVITY MANAGER" <<<"$activity_dump"; then
+    activity_ready=true
+    break
+  fi
+  sleep 2
+done
+if [[ "$activity_ready" != "true" ]]; then
+  echo "Android ActivityManager did not become ready after emulator boot"
+  echo "Activity service state: $activity_state"
+  adb logcat -d -t 2000 || true
+  exit 1
+fi
+
 echo "Launching FLEXY AI activity..."
 launch_output=""
-for attempt in 1 2 3; do
-  if launch_output="$(adb shell am start -W -n "$ACTIVITY" 2>&1)"; then
-    printf '%s\n' "$launch_output"
-    if grep -q "Status: ok" <<<"$launch_output"; then break; fi
-  fi
+for attempt in $(seq 1 6); do
+  launch_output="$(adb shell am start -W -n "$ACTIVITY" 2>&1 || true)"
+  printf '%s\n' "$launch_output"
+  if grep -q "Status: ok" <<<"$launch_output"; then break; fi
   echo "Explicit activity launch attempt $attempt did not confirm success"
-  sleep 8
+  sleep 10
 done
 if ! grep -q "Status: ok" <<<"$launch_output"; then
   echo "FLEXY AI activity did not report a successful launch"
