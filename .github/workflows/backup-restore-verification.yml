@@ -1,0 +1,55 @@
+name: Backup and restore verification
+
+on:
+  push:
+    paths:
+      - "scripts/backup-jodivk.sh"
+      - "scripts/restore-jodivk.sh"
+      - ".github/workflows/backup-restore-verification.yml"
+  pull_request:
+    paths:
+      - "scripts/backup-jodivk.sh"
+      - "scripts/restore-jodivk.sh"
+      - ".github/workflows/backup-restore-verification.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup-restore:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate shell syntax
+        run: |
+          bash -n scripts/backup-jodivk.sh
+          bash -n scripts/restore-jodivk.sh
+      - name: Install SQLite
+        run: sudo apt-get update && sudo apt-get install -y sqlite3
+      - name: Exercise backup and isolated restore
+        shell: bash
+        run: |
+          set -euo pipefail
+          root="$(mktemp -d)"
+          trap 'rm -rf "$root"' EXIT
+          export FLEXY_DATA_DIR="$root/source"
+          export BACKUP_DIR="$root/backups"
+          mkdir -p "$FLEXY_DATA_DIR/media" "$FLEXY_DATA_DIR/renders"
+          sqlite3 "$FLEXY_DATA_DIR/flexy.sqlite3"             "CREATE TABLE recovery_probe(value TEXT); INSERT INTO recovery_probe VALUES('restored');"
+          printf 'media-fixture' > "$FLEXY_DATA_DIR/media/fixture.bin"
+          printf 'render-fixture' > "$FLEXY_DATA_DIR/renders/fixture.mp4"
+          bash scripts/backup-jodivk.sh
+          archive="$(find "$BACKUP_DIR" -maxdepth 1 -name 'jodivk-*.tar.gz' -print -quit)"
+          test -n "$archive"
+          export BACKUP_ARCHIVE="$archive"
+          export RESTORE_DIR="$root/restored"
+          bash scripts/restore-jodivk.sh
+          test "$(sqlite3 "$RESTORE_DIR/flexy.sqlite3" 'SELECT value FROM recovery_probe;')" = "restored"
+          test "$(cat "$RESTORE_DIR/media/fixture.bin")" = "media-fixture"
+          test "$(cat "$RESTORE_DIR/renders/fixture.mp4")" = "render-fixture"
+          if bash scripts/restore-jodivk.sh; then
+            echo "Restore unexpectedly overwrote an existing destination" >&2
+            exit 1
+          fi
+          echo "PASS: SQLite, media and renders restored; existing destination protected."
