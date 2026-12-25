@@ -76,7 +76,7 @@ def main() -> None:
         # Prove the verifier rejects a tampered manifest instead of merely
         # accepting the checksum it just generated.
         tampered_checksum = root / "tampered.sha256"
-        tampered_checksum.write_text(f"{'0' * 64}  {archive.name}\\n", encoding="utf-8")
+        tampered_checksum.write_text(f"{'0' * 64}  {archive.name}\n", encoding="utf-8")
         assert not verify_checksum(archive, tampered_checksum), "Tampered checksum was accepted"
 
         restored_root = root / "restored"
