@@ -71,3 +71,14 @@ Keep [PR #43](https://github.com/OsanDev/flexy-ai/pull/43) and [PR #44](https://
 - Push-triggered full CI [51898930482](https://github.com/OsanDev/flexy-ai/actions/runs/51898930482): still in progress at the time this document was updated; four jobs completed successfully and the backend/MP4 smoke-test job remained running. Do not count this run as passed until GitHub reports a completed success.
 - PR #44 head remains `cb57f59a28369ef6e38e183275a97ab44ab854ac`; PR remains open, draft, and unmerged.
 - No signed APK/AAB has been produced: the protected Android signing secrets are not configured and the manual signing workflow has not been run.
+
+
+### Latest verification update (Dec 26, 2026 — commit 66604d5515f61a465b24c30d3209b3f71efa5c8c)
+
+- Push full CI [51899757935](https://github.com/OsanDev/flexy-ai/actions/runs/51899757935): completed successfully; all five jobs passed.
+- PR full CI [51899763604](https://github.com/OsanDev/flexy-ai/actions/runs/51899763604): completed successfully; all five jobs passed.
+- Push Android emulator verification [51899757921](https://github.com/OsanDev/flexy-ai/actions/runs/51899757921): completed successfully; the `Build, install, and launch FLEXY AI` job passed.
+- PR Android emulator verification [51899763601](https://github.com/OsanDev/flexy-ai/actions/runs/51899763601): completed successfully; the `Build, install, and launch FLEXY AI` job passed.
+- PR synthetic backup/restore verification [51899763638](https://github.com/OsanDev/flexy-ai/actions/runs/51899763638): completed successfully. This validates only the synthetic CI fixtures and does not establish encrypted off-site backups, production retention, or a production restore drill.
+- These runs supersede the earlier in-progress status recorded for the Android workflows. Emulator success does not establish physical-phone acceptance or live backend integration.
+- PR #44 remains open, draft, and unmerged. No production deployment or release has been performed.
