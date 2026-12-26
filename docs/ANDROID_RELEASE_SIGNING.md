@@ -16,7 +16,7 @@ Before running the workflow, add these four repository Actions secrets under **S
 
 Never commit a keystore, put credentials in repository variables, paste them into chat, or print them in workflow logs. Use the same protected signing key for future updates to the same Android application. Keep a secure offline backup of the keystore and its credentials; losing them can prevent future updates signed with the same identity.
 
-The workflow writes the decoded keystore only to the ephemeral GitHub runner's temporary directory, restricts its file permissions, and removes it at the end of the job. Secrets are passed through environment variables and are not written into the repository.
+The workflow writes the decoded keystore only to the ephemeral GitHub runner's temporary directory, restricts its file permissions, and removes it at the end of the job. Before Gradle runs, it uses `keytool -list` to validate that the keystore opens and contains the configured alias. Secrets are passed through environment variables and are not written into the repository.
 
 ## Run
 
