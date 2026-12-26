@@ -137,8 +137,14 @@ def _action_rate_limit(db, request: Request, email: str, now: int) -> None:
     _record_rate_limit_attempt(db, identity_key, now, ACTION_MAX_ATTEMPTS_PER_IDENTITY, ACTION_WINDOW_SECONDS)
 
 def _origins():
-    raw = os.getenv("FLEXY_CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
-    return {v.strip().rstrip("/") for v in raw.split(",") if v.strip()} | {"https://localhost"}
+    production = os.getenv("FLEXY_ENV", "").strip().lower() in {"production", "prod"}
+    raw = os.getenv("FLEXY_CORS_ORIGINS", "")
+    if not raw.strip() and not production:
+        raw = "http://localhost:5173,http://127.0.0.1:5173"
+    origins = {value.strip().rstrip("/") for value in raw.split(",") if value.strip()}
+    if not production:
+        origins.add("https://localhost")
+    return origins
 
 def _origin_check(request: Request):
     origin = request.headers.get("origin", "").rstrip("/")

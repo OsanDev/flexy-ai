@@ -36,6 +36,9 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Test Android staging backend safety gate
+        run: node --test .github/scripts/validate-android-test-backend.test.mjs
+
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
@@ -57,36 +60,21 @@ jobs:
         working-directory: frontend-reference/apps/web
         run: npm install --no-audit --no-fund
 
-      - name: Validate production API origin for Android
+      - name: Validate isolated Android API origin and WebView CORS
+        if: ${{ vars.VITE_TEST_API_BASE_URL != '' && vars.FLEXY_ANDROID_TEST_BACKEND_ACK == 'isolated-non-production-backend' }}
         working-directory: frontend-reference/apps/web
         env:
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://flexy-ai-backend-production.up.railway.app' }}
+          VITE_API_BASE_URL: ${{ vars.VITE_TEST_API_BASE_URL }}
+          FLEXY_ANDROID_TEST_BACKEND_ACK: ${{ vars.FLEXY_ANDROID_TEST_BACKEND_ACK }}
         run: |
+          node ../../../.github/scripts/validate-android-test-backend.mjs
           node --input-type=module <<'NODE'
-          const raw = process.env.VITE_API_BASE_URL?.trim();
-          if (!raw) {
-            throw new Error("No Android API origin is configured. Set the GitHub Actions repository variable VITE_API_BASE_URL or restore the documented production HTTPS fallback.");
-          }
-          let api;
-          try { api = new URL(raw); }
-          catch { throw new Error("VITE_API_BASE_URL must be a valid absolute HTTPS URL."); }
-          if (api.protocol !== "https:" || !api.hostname || api.username || api.password || api.search || api.hash || (api.pathname !== "/" && api.pathname !== "")) {
-            throw new Error("VITE_API_BASE_URL must be an HTTPS origin only, without credentials, path, query, or fragment.");
-          }
-          console.log("Android API origin validated:", api.origin);
-
-          // Confirm the configured production backend is reachable before packaging
-          // an APK that would otherwise open successfully but fail at sign-in.
+          const api = new URL(process.env.VITE_API_BASE_URL.trim());
           const health = await fetch(`${api.origin}/api/health`, {
             signal: AbortSignal.timeout(15000),
           });
-          if (!health.ok) {
-            throw new Error(`Android backend health check failed: HTTP ${health.status}`);
-          }
-          console.log("Backend health endpoint reachable:", health.status);
-
-          // Capacitor serves the app from https://localhost. Check the exact
-          // credentialed CORS preflight the WebView needs for JSON auth requests.
+          if (!health.ok) throw new Error(`Android backend health check failed: HTTP ${health.status}`);
+          console.log("Isolated Android test backend health check passed:", health.status);
           const preflight = await fetch(`${api.origin}/api/auth/login`, {
             method: "OPTIONS",
             headers: {
@@ -111,10 +99,16 @@ jobs:
           console.log("Android WebView credentialed CORS preflight passed.");
           NODE
 
+      - name: Explain isolated backend integration test is unavailable
+        if: ${{ vars.VITE_TEST_API_BASE_URL == '' || vars.FLEXY_ANDROID_TEST_BACKEND_ACK != 'isolated-non-production-backend' }}
+        run: |
+          echo "::notice::Android APK build and emulator launch will run with a reserved .invalid API hostname."
+          echo "::notice::Live registration, upload, and API integration checks are NOT run without an explicitly acknowledged isolated staging backend."
+
       - name: Typecheck and build web assets
         working-directory: frontend-reference/apps/web
         env:
-          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://flexy-ai-backend-production.up.railway.app' }}
+          VITE_API_BASE_URL: ${{ vars.VITE_TEST_API_BASE_URL || 'https://android-build.invalid' }}
         run: npm run build
 
       - name: Install Capacitor toolchain
@@ -287,3 +281,45 @@ jobs:
             frontend-reference/apps/web/android-project-debug.zip
           if-no-files-found: error
           retention-days: 14
+
+      # Signed release builds are deliberately opt-in. Configure the four
+      # ANDROID_* repository secrets, then run this workflow manually.
+      - name: Build signed Android App Bundle
+        if: ${{ github.event_name == 'workflow_dispatch' }}
+        working-directory: frontend-reference/apps/web/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::notice::Signed release build skipped: configure all four ANDROID_* repository secrets."
+              exit 0
+            fi
+          done
+          keystore="$RUNNER_TEMP/jodivk-release.keystore"
+          trap 'rm -f "$keystore"' EXIT
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          test -s "$keystore"
+          ./gradlew --no-daemon --stacktrace \
+            -Pandroid.injected.signing.store.file="$keystore" \
+            -Pandroid.injected.signing.store.password="$ANDROID_KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$ANDROID_KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$ANDROID_KEY_PASSWORD" \
+            bundleRelease
+          bundle="app/build/outputs/bundle/release/app-release.aab"
+          test -s "$bundle"
+          jarsigner -verify -verbose -certs "$bundle" >/dev/null
+          echo "Signed Android App Bundle verified."
+
+      - name: Upload signed Android App Bundle
+        if: ${{ github.event_name == 'workflow_dispatch' && success() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: jodivk-android-release-aab
+          path: frontend-reference/apps/web/android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: ignore
+          retention-days: 7

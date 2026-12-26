@@ -37,10 +37,15 @@ APP_VERSION = "4.6.0"
 
 
 def configured_cors_origins(raw: str | None = None) -> list[str]:
-    """Return explicitly configured browser origins, with safe local defaults."""
+    """Return configured browser origins; never grant localhost defaults in production."""
     value = os.getenv("FLEXY_CORS_ORIGINS", "") if raw is None else raw
     origins = [origin.strip().rstrip("/") for origin in value.split(",") if origin.strip()]
-    return origins or ["http://localhost:5173", "http://127.0.0.1:5173"]
+    production = os.getenv("FLEXY_ENV", "").strip().lower() in {"production", "prod"}
+    if origins:
+        return origins
+    if production:
+        return []
+    return ["http://localhost:5173", "http://127.0.0.1:5173"]
 
 
 @asynccontextmanager
@@ -119,9 +124,15 @@ async def fail_closed_unintegrated_routes(request, call_next):
     return await call_next(request)
 
 
+_cors_origins = configured_cors_origins()
+if os.getenv("FLEXY_ENV", "").strip().lower() not in {"production", "prod"}:
+    _cors_origins.append("https://localhost")
+elif not _cors_origins:
+    raise RuntimeError("FLEXY_CORS_ORIGINS must contain the exact public frontend origin in production.")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=list(dict.fromkeys(configured_cors_origins() + ["https://localhost"])),
+    allow_origins=list(dict.fromkeys(_cors_origins)),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

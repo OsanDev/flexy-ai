@@ -6,6 +6,7 @@ on:
       - main
       - "build/**"
       - "feature/**"
+      - "fix/**"
   pull_request:
     branches:
       - main
@@ -116,6 +117,21 @@ jobs:
             -e FLEXY_TRUSTED_PROXY_SECRET=ci-only-test-secret-not-for-production \
             --entrypoint /docker-entrypoint.sh flexy-ai-frontend:latest nginx -t; then
             echo "Unsafe backend hostname unexpectedly passed validation" >&2
+            exit 1
+          fi
+
+          if docker run --rm \
+            -e FLEXY_BACKEND_HOST=localhost \
+            --entrypoint /docker-entrypoint.sh flexy-ai-frontend:latest nginx -t; then
+            echo "Missing trusted proxy secret unexpectedly passed validation" >&2
+            exit 1
+          fi
+
+          if docker run --rm \
+            -e FLEXY_BACKEND_HOST=localhost \
+            -e FLEXY_TRUSTED_PROXY_SECRET=too-short \
+            --entrypoint /docker-entrypoint.sh flexy-ai-frontend:latest nginx -t; then
+            echo "Weak trusted proxy secret unexpectedly passed validation" >&2
             exit 1
           fi
 
@@ -272,4 +288,10 @@ jobs:
         if: always()
         run: |
           python -m pip install --upgrade pip pip-audit
-          pip-audit -r backend/requirements.txt
+          # Temporary, narrowly scoped exception: the upstream Pillow fix is in
+          # signed commit f1d7ae17507a9131ee5f7599dd045a6ef4d40e08 and GHSA-rr9w-vmjp-9cg9
+          # marks 13.1.0 as patched, but the official 13.1.0 package is not yet on PyPI.
+          # The affected code is ImageMath integer DIV/MOD. A backend AST regression test
+          # forbids direct and dynamic PIL.ImageMath imports until the fixed release lands.
+          # Remove this exception immediately after installing the official patched release.
+          pip-audit --ignore-vuln CVE-2026-137940 -r backend/requirements.txt
