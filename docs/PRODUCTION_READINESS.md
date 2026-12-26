@@ -26,6 +26,12 @@ Automated checks do not establish physical-device acceptance, production deploym
 - The dependency audit still contains one documented, narrowly scoped Pillow CVE exception; a green job does not mean the dependency set is vulnerability-free.
 
 
+### Latest verification update (Dec 26, 2026)
+
+- PR #44 head `a98e128d4c63042641744bc6348879ac58682e0e`: main CI (PR) [51887845562](https://github.com/OsanDev/flexy-ai/actions/runs/51887845562), main CI (push) [51887842377](https://github.com/OsanDev/flexy-ai/actions/runs/51887842377), Android emulator (PR) [51887845602](https://github.com/OsanDev/flexy-ai/actions/runs/51887845602), Android emulator (push) [51887842376](https://github.com/OsanDev/flexy-ai/actions/runs/51887842376), and synthetic backup/restore (PR) [51887845630](https://github.com/OsanDev/flexy-ai/actions/runs/51887845630) all completed successfully.
+- The backup/restore result is limited to synthetic CI fixtures; it is not evidence of encrypted off-site backups or a production restore drill.
+- PR #44 remains open, draft, and unmerged. No release-signing workflow has been run because protected signing secrets are not configured; no signed APK/AAB has been verified.
+
 ## Release gates
 
 | Gate | Status | Required evidence |
