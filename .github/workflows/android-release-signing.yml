@@ -119,14 +119,22 @@ jobs:
               }
           """
           text = text.replace("android {", "android {\n" + signing, 1)
-          text, count = re.subn(
-              r"(?m)^(\s*)release\s*\{",
-              r"\1release {\n\1    signingConfig signingConfigs.release",
+          build_type_release = re.search(
+              r"\\bbuildTypes\\s*\\{.*?^(\\s*)release\\s*\\{",
               text,
-              count=1,
+              flags=re.DOTALL | re.MULTILINE,
           )
-          if count != 1:
-              raise SystemExit("Could not attach release signing configuration")
+          if not build_type_release:
+              raise SystemExit("Could not locate release build type inside buildTypes")
+          indent = build_type_release.group(1)
+          insert_at = build_type_release.end()
+          text = (
+              text[:insert_at]
+              + "\\n"
+              + indent
+              + "    signingConfig signingConfigs.release"
+              + text[insert_at:]
+          )
           path.write_text(text)
           PY
         shell: bash
