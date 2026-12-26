@@ -120,7 +120,7 @@ jobs:
           """
           text = text.replace("android {", "android {\n" + signing, 1)
           build_type_release = re.search(
-              r"\\bbuildTypes\\s*\\{.*?^(\\s*)release\\s*\\{",
+              r"\bbuildTypes\s*\{.*?^(\s*)release\s*\{",
               text,
               flags=re.DOTALL | re.MULTILINE,
           )
@@ -130,7 +130,7 @@ jobs:
           insert_at = build_type_release.end()
           text = (
               text[:insert_at]
-              + "\\n"
+              + "\n"
               + indent
               + "    signingConfig signingConfigs.release"
               + text[insert_at:]
